@@ -15,7 +15,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .top,.bot{position:fixed;left:0;right:0;z-index:1000;padding:8px max(10px,env(safe-area-inset-left));display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none}
 .top{top:0;padding-top:max(8px,env(safe-area-inset-top))}
 .bot{bottom:0;padding-bottom:max(10px,env(safe-area-inset-bottom));flex-direction:column;align-items:stretch}
-.top>*,.bot>*{pointer-events:auto}
+.top>*,.bot>*{pointer-events:auto;min-width:0;max-width:100%}
+.timebox{overflow:hidden}.frise{max-width:100%}
 .grp{display:flex;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 6px 20px #0005}
 .grp button{border:0;background:none;color:#cbd5e1;font:600 14px Inter,system-ui;padding:9px 12px;min-height:42px;cursor:pointer;display:flex;align-items:center;gap:6px}
 .grp button svg{width:18px;height:18px;overflow:visible}
@@ -61,7 +62,9 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .eaudet{background:#eef6fb;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.45}.eaudet small{color:#5a6b7d}
 #panel .note{font-size:12px;color:#5a6b7d;margin:6px 0 0}
 /* Calques : au-dessus des barres et dans le même style */
-.leaflet-top.leaflet-right{z-index:1002}
+.calques{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:1100}
+.calques .leaflet-control{margin:0;float:none}
+.top{padding-right:64px}
 .leaflet-control-layers{background:var(--glass)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line)!important;border-radius:14px!important;box-shadow:0 6px 20px #0005!important;color:#e2e8f0}
 .leaflet-control-layers-toggle{width:44px!important;height:44px!important;filter:invert(1) brightness(1.6)}
 .leaflet-control-layers-expanded{padding:10px 14px!important;font:14px/1.9 Inter,system-ui}
@@ -132,7 +135,9 @@ const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png
 let spot = SPOTS[1];
 try { const s = localStorage.getItem('spot'); if (SPOTS.find(x=>x.id===s)) spot = SPOTS.find(x=>x.id===s); } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali, osmSea]}).setView(spot.centre, spot.zoom);
-L.control.layers({'Plan OpenStreetMap':osm}, {'Profondeurs Shom':prof, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Profondeurs Shom':prof, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+// Le menu des calques sort de la carte pour passer au-dessus des barres
+{ const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
 
 // ---------- Outils ----------
