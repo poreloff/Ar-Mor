@@ -22,7 +22,11 @@ def grille(lo0, lo1, la0, la1, pas):
 
 
 # Large : Belle-Île, Quiberon, Houat/Hoëdic, Vilaine, Le Croisic. Fin : golfe du Morbihan et ses passes.
-POINTS = sorted(set(grille(-3.30, -2.40, 47.22, 47.66, 0.05) + grille(-2.98, -2.68, 47.53, 47.65, 0.015)))
+# Le golfe d'abord (prioritaire), puis le large ; sans doublons.
+_golfe = grille(-2.98, -2.68, 47.53, 47.65, 0.015)
+POINTS = _golfe + [p for p in grille(-3.30, -2.40, 47.22, 47.66, 0.05) if p not in set(_golfe)]
+BUDGET_S = 40 * 60  # au-delà, on enregistre ce qu'on a (le serveur peut être lent)
+HORIZON_H = 72
 
 
 ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Morvar-ch)"}
@@ -69,8 +73,17 @@ def serie(couche, la, lo, debut, fin):
     return out
 
 
+T0 = time.time()
+FAITS = [0]
+
+
 def point(p, debut, fin):
+    if time.time() - T0 > BUDGET_S:
+        return p, {}
     time.sleep(0.3)  # rester discret avec le serveur d'Ifremer
+    FAITS[0] += 1
+    if FAITS[0] % 20 == 0:
+        print(f"{FAITS[0]}/{len(POINTS)} points, {time.time() - T0:.0f} s", flush=True)
     try:
         u, v = serie("U", *p, debut, fin), serie("V", *p, debut, fin)
     except Exception as e:
@@ -81,7 +94,8 @@ def point(p, debut, fin):
 
 
 def main():
-    fin = fin_dispo()
+    fin = min(fin_dispo(), datetime.now(timezone.utc) + timedelta(hours=HORIZON_H))
+    fin = fin.replace(minute=0, second=0, microsecond=0)
     debut = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
     with ThreadPoolExecutor(2) as ex:
         res = list(ex.map(lambda p: point(p, debut, fin), POINTS))
