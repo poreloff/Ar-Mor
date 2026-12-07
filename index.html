@@ -127,10 +127,9 @@ const shomTile = (layer, zmax = 15, opts = {}) => L.tileLayer(
   `https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=${layer}&style=normal&tilematrixset=3857&format=image/png&tilematrix={z}&tilerow={y}&tilecol={x}`,
   {maxNativeZoom:zmax, maxZoom:18, attribution:'© Shom', ...opts});
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenStreetMap'});
-// Profondeurs sous les plus basses mers astronomiques (PBMA ≈ basse mer de coefficient 120), comme les sondes des cartes
-const profAtl = shomTile('MNT_ATL100m_HOMONIM_PBMA_3857_WMTS', 13, {opacity:0.75});
-const profMor = shomTile('MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_3857_WMTS', 15, {opacity:0.75});
-const prof = L.layerGroup([profAtl, profMor]);
+// Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
+// plus basses mers astronomiques (≈ basse mer coef. 120). Jaune = terre, vert = estran, bleus puis blanc = profond.
+const prof = L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:14, maxZoom:18, attribution:'Fonds © Shom (MNT TANDEM, réf. PBMA)'});
 const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS'); bali.options.minZoom = 12; // illisible en vue large
 const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS');
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenSeaMap'});
@@ -138,7 +137,7 @@ const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png
 let spot = SPOTS[1];
 try { const s = localStorage.getItem('spot'); if (SPOTS.find(x=>x.id===s)) spot = SPOTS.find(x=>x.id===s); } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali, osmSea]}).setView(spot.centre, spot.zoom);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Profondeurs à basse mer coef. 120 (Shom)':prof, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
