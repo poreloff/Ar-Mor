@@ -1,0 +1,96 @@
+"""Récupère les prévisions de courant Ifremer MARC (MARS2D Bretagne Sud, maille 250 m)
+sur une grille fixe et les écrit dans data/courants.json pour la page Météo nav.
+Lancé par GitHub Actions (.github/workflows/courants.yml). Bibliothèque standard uniquement."""
+import json, math, sys, time, urllib.request, xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+BASE = "https://tds1.ifremer.fr/thredds/wms/MARC-SUDBZH250-L1_MARS2D-FOR_FULL_TIME_SERIE"
+PARIS = ZoneInfo("Europe/Paris")
+
+
+def grille(lo0, lo1, la0, la1, pas):
+    pts, la = [], la0
+    while la <= la1 + 1e-9:
+        lo = lo0
+        while lo <= lo1 + 1e-9:
+            pts.append((round(la, 4), round(lo, 4)))
+            lo += pas * 1.48  # même espacement en km dans les deux sens à 47°N
+        la += pas
+    return pts
+
+
+# Large : Belle-Île, Quiberon, Houat/Hoëdic, Vilaine, Le Croisic. Fin : golfe du Morbihan et ses passes.
+POINTS = sorted(set(grille(-3.30, -2.40, 47.22, 47.66, 0.035) + grille(-2.98, -2.68, 47.53, 47.65, 0.010)))
+
+
+def get(url, essais=3):
+    for i in range(essais):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                return r.read()
+        except Exception as e:
+            if i == essais - 1:
+                raise
+            time.sleep(3 * (i + 1))
+
+
+def fin_dispo():
+    j = json.loads(get(f"{BASE}?request=GetMetadata&item=layerDetails&layerName=U"))
+    an = max(map(int, j["datesWithData"]))
+    mois = max(map(int, j["datesWithData"][str(an)]))
+    jour = max(j["datesWithData"][str(an)][str(mois)])
+    return datetime(an, mois + 1, jour, 23, 0, tzinfo=timezone.utc)
+
+
+def serie(couche, la, lo, debut, fin):
+    url = (f"{BASE}?service=WMS&version=1.1.1&request=GetFeatureInfo&layers={couche}&query_layers={couche}"
+           f"&styles=&srs=EPSG:4326&bbox={lo-0.001},{la-0.001},{lo+0.001},{la+0.001}&width=3&height=3&x=1&y=1"
+           f"&info_format=text/xml&time={debut:%Y-%m-%dT%H:%M:%S.000Z}/{fin:%Y-%m-%dT%H:%M:%S.000Z}")
+    out = {}
+    for fi in ET.fromstring(get(url)).iter("FeatureInfo"):
+        t = datetime.strptime(fi.findtext("time")[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        try:
+            v = float(fi.findtext("value"))
+        except (TypeError, ValueError):
+            continue
+        if t.minute == 0 and math.isfinite(v):
+            out[t.astimezone(PARIS).strftime("%Y-%m-%dT%H:00")] = v
+    return out
+
+
+def point(p, debut, fin):
+    try:
+        u, v = serie("U", *p, debut, fin), serie("V", *p, debut, fin)
+    except Exception as e:
+        print("échec", p, e, file=sys.stderr)
+        return p, {}
+    return p, {t: (math.hypot(u[t], v[t]) * 1.94384, (math.degrees(math.atan2(u[t], v[t])) + 360) % 360)
+               for t in u if t in v}
+
+
+def main():
+    fin = fin_dispo()
+    debut = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda p: point(p, debut, fin), POINTS))
+    temps = sorted({t for _, s in res for t in s})
+    pts, vit, dirs = [], [], []
+    for p, s in res:
+        if len(s) < len(temps) * 0.5:  # point à terre ou en échec
+            continue
+        pts.append(list(p))
+        vit.append([round(s[t][0], 1) if t in s else None for t in temps])
+        dirs.append([round(s[t][1]) if t in s else None for t in temps])
+    if len(pts) < 20:
+        sys.exit(f"Trop peu de points valides ({len(pts)}), fichier non modifié.")
+    with open("data/courants.json", "w") as f:
+        json.dump({"source": "Ifremer MARC MARS2D SUDBZH250 (licence ouverte Etalab)",
+                   "genere": datetime.now(timezone.utc).isoformat(timespec="minutes"),
+                   "temps": temps, "pts": pts, "v": vit, "d": dirs}, f, separators=(",", ":"))
+    print(f"{len(pts)} points, {len(temps)} heures")
+
+
+if __name__ == "__main__":
+    main()

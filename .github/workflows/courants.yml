@@ -1,0 +1,28 @@
+name: Courants Ifremer
+
+on:
+  schedule:
+    - cron: "23 4,16 * * *"   # deux fois par jour (UTC)
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/courants.py
+      - .github/workflows/courants.yml
+
+permissions:
+  contents: write
+
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Récupérer les courants
+        run: python3 scripts/courants.py
+      - name: Enregistrer
+        run: |
+          git config user.name "courants-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/courants.json
+          git diff --cached --quiet || (git commit -m "Courants Ifremer $(date -u +%Y-%m-%dT%H:%MZ)" && git push)

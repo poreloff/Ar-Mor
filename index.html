@@ -123,44 +123,33 @@ let marc = null, marcGrille = null, marcFin = null, marcErreur = '';
 const dansMarc = ([la, lo]) => lo > MARC_BBOX[0] && lo < MARC_BBOX[2] && la > MARC_BBOX[1] && la < MARC_BBOX[3];
 const cleLocale = d => { const p = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 
-async function finMarc(){
-  if (marcFin) return marcFin;
-  const j = await (await fetch(`${MARC}?request=GetMetadata&item=layerDetails&layerName=U`)).json();
-  const an = Math.max(...Object.keys(j.datesWithData).map(Number));
-  const mois = Math.max(...Object.keys(j.datesWithData[an]).map(Number));
-  const jour = Math.max(...j.datesWithData[an][mois]);
-  return marcFin = new Date(Date.UTC(an, mois, jour, 23, 0));
-}
-async function serieMarc(couche, [la, lo], debut, fin){
-  const u = `${MARC}?service=WMS&version=1.1.1&request=GetFeatureInfo&layers=${couche}&query_layers=${couche}&styles=&srs=EPSG:4326&bbox=${lo-0.001},${la-0.001},${lo+0.001},${la+0.001}&width=3&height=3&x=1&y=1&info_format=text/xml&time=${debut.toISOString()}/${fin.toISOString()}`;
-  const x = new DOMParser().parseFromString(await (await fetch(u)).text(), 'text/xml');
-  const out = {};
-  x.querySelectorAll('FeatureInfo').forEach(fi => {
-    const t = new Date(fi.querySelector('time').textContent), v = parseFloat(fi.querySelector('value').textContent);
-    if (t.getUTCMinutes() === 0 && isFinite(v)) out[cleLocale(t)] = v;
-  });
-  return out;
-}
+// Fichier data/courants.json mis à jour deux fois par jour par GitHub (scripts/courants.py)
 async function chargerMarc(){
-  if (marcGrille === grille) return;
-  marcGrille = grille; marc = null; marcErreur = '';
-  const pts = grille.map((p,i) => [p,i]).filter(([p]) => dansMarc(p));
-  if (!pts.length) return;
-  $('etat').textContent = 'courants Ifremer…';
+  if (marc || marcGrille) return;
+  marcGrille = true;
   try {
-    const fin = await finMarc(), debut = new Date(); debut.setMinutes(0,0,0); debut.setHours(debut.getHours() - 1);
-    const res = new Array(grille.length).fill(null);
-    let k = 0;
-    const tache = async () => { while (k < pts.length) { const [p,i] = pts[k++];
-      const [u, v] = await Promise.all([serieMarc('U', p, debut, fin), serieMarc('V', p, debut, fin)]);
-      const s = {}; for (const t in u) if (v[t] != null) s[t] = [Math.hypot(u[t], v[t]) * 1.94384, (Math.atan2(u[t], v[t]) * 180 / Math.PI + 360) % 360];
-      res[i] = s; } };
-    await Promise.all([tache(), tache(), tache(), tache(), tache()]);
-    if (marcGrille === grille) { marc = res; $('etat').textContent = 'courants Ifremer à jour'; }
+    const r = await fetch('data/courants.json', {cache:'no-cache'});
+    if (!r.ok) throw new Error(r.status);
+    marc = await r.json();
+    marc.idx = Object.fromEntries(marc.temps.map((t,i) => [t,i]));
+    marcErreur = '';
   } catch(e) {
-    marcErreur = 'Courants Ifremer inaccessibles depuis le navigateur : affichage du modèle large (8 km).';
-    $('etat').textContent = '';
+    marcGrille = null;
+    marcErreur = 'Courants Ifremer pas encore disponibles : affichage du modèle large (8 km).';
   }
+}
+function dessinerMarc(t, anchor){
+  const j = marc.idx[t]; if (j == null) return false;
+  const b = map.getBounds(), pris = [];
+  marc.pts.forEach((p, i) => {
+    if (!b.contains(p)) return;
+    const v = marc.v[i][j], d = marc.d[i][j]; if (v == null) return;
+    const px = map.latLngToContainerPoint(p);
+    if (pris.some(q => Math.abs(q.x - px.x) < 70 && Math.abs(q.y - px.y) < 55)) return;
+    pris.push(px);
+    calque.addLayer(L.marker(p, {interactive:false, icon:L.divIcon({className:'', html:`<div class="ar cour">${chevron(d, couleur(v, SEUILS.cour))}<span>${f(v,1)} nd</span></div>`, iconSize:[80,50], iconAnchor:anchor})}));
+  });
+  return true;
 }
 
 // ---------- Données ----------
@@ -213,6 +202,7 @@ function dessiner(){
   const poser = (p, cls, html, anchor) => calque.addLayer(L.marker(p, {interactive:false,
     icon:L.divIcon({className:'', html:`<div class="ar ${cls}">${html}</div>`, iconSize:[80,50], iconAnchor:anchor})}));
   const nb = actifs.size;
+  const marcOk = actifs.has('cour') && marc && dessinerMarc(t, nb > 1 ? [0,-6] : [40,18]);
   grille.forEach((p, i) => {
     const w = meteo[i] && meteo[i].hourly, m = mer[i] && mer[i].hourly;
     const merOk = m && Math.abs(mer[i].latitude - p[0]) + Math.abs(mer[i].longitude - p[1]) <= 0.08;
@@ -223,8 +213,7 @@ function dessiner(){
     }
     // COURANT : chevrons creux, étiquette turquoise, décalé à droite
     let c = null;
-    if (marc && marc[i]) c = marc[i][t] || null;
-    else if (merOk && !(marc && dansMarc(p)) && m.ocean_current_velocity[idx] != null) c = [m.ocean_current_velocity[idx]/1.852, m.ocean_current_direction[idx]];
+    if (merOk && !(marcOk && dansMarc(p)) && m.ocean_current_velocity[idx] != null) c = [m.ocean_current_velocity[idx]/1.852, m.ocean_current_direction[idx]];
     if (actifs.has('cour') && c)
       poser(p, 'cour', chevron(c[1], couleur(c[0], SEUILS.cour)) + `<span>${f(c[0],1)} nd</span>`, nb > 1 ? [0,-6] : [40,18]);
     // MER : pastille violette avec vague, bordure à la couleur du seuil, décalée à gauche
@@ -248,7 +237,7 @@ function dessiner(){
 
   const lignes = [];
   if (actifs.has('vent')) lignes.push(`<div><b class="tag" style="background:#0a2540">➤ Vent</b> kn (rafales) · orange ≥ ${SEUILS.vent[0]}, rouge ≥ ${SEUILS.vent[1]}</div>`);
-  if (actifs.has('cour')) lignes.push(`<div><b class="tag" style="background:#0f766e">» Courant</b> ${marc ? 'Ifremer 250 m' : 'large 8 km'} · orange ≥ ${SEUILS.cour[0]}, rouge ≥ ${SEUILS.cour[1]} nd</div>`);
+  if (actifs.has('cour')) lignes.push(`<div><b class="tag" style="background:#0f766e">» Courant</b> ${marcOk ? 'Ifremer 250 m (Bretagne Sud)' : 'large 8 km'} · orange ≥ ${SEUILS.cour[0]}, rouge ≥ ${SEUILS.cour[1]} nd</div>`);
   if (actifs.has('mer')) lignes.push(`<div><b class="tag" style="background:#6d28d9">〰 Mer</b> hauteur, période, provenance · orange ≥ ${SEUILS.vague[0]}, rouge ≥ ${SEUILS.vague[1]} m</div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#8a1c1c">${marcErreur}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
@@ -293,7 +282,9 @@ $('modes').addEventListener('click', e => {
 $('slider').addEventListener('input', e => { idx = +e.target.value; dessiner(); });
 $('btnMaree').onclick = ouvrirMaree;
 $('fermer').onclick = () => $('panel').classList.remove('open');
-let tempo; map.on('moveend', () => { clearTimeout(tempo); tempo = setTimeout(charger, 700); });
+let tempo; map.on('moveend', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
+// La carte peut démarrer dans un cadre de taille nulle (onglet caché) : on la recale dès que la taille change
+new ResizeObserver(() => map.invalidateSize()).observe($('map'));
 
 charger();
 }
