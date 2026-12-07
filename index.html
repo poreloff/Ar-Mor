@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2540">
+<title>Météo nav</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--nav:#0a2540;--ok:#1a9b5a;--warn:#e08a00;--bad:#d6333a;--calm:#2a7fd4}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#map{position:fixed;inset:0;background:#cfe3f2}
+.top,.bot{position:fixed;left:0;right:0;z-index:1000;padding:8px max(10px,env(safe-area-inset-left));display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none}
+.top{top:0;padding-top:max(8px,env(safe-area-inset-top))}
+.bot{bottom:0;padding-bottom:max(10px,env(safe-area-inset-bottom));flex-direction:column;align-items:stretch}
+.top>*,.bot>*{pointer-events:auto}
+.grp{display:flex;background:var(--nav);border-radius:10px;overflow:hidden;box-shadow:0 2px 8px #0004}
+.grp button{border:0;background:none;color:#cfe0f2;font:600 14px system-ui;padding:9px 12px;min-height:40px;cursor:pointer}
+.grp button.on{background:#1f7ae0;color:#fff}
+.info{background:#fffffff0;border-radius:10px;padding:6px 10px;font-size:13px;box-shadow:0 2px 8px #0003;color:#0a1a2a}
+.info b{font-size:15px}
+.timebox{background:var(--nav);color:#fff;border-radius:12px;padding:8px 12px 10px;box-shadow:0 2px 10px #0005}
+.timebox .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#tlabel{font-weight:700;font-size:16px}
+#slider{width:100%;margin-top:6px;accent-color:#4da3ff;height:28px}
+.days{display:flex;justify-content:space-between;font-size:12px;opacity:.75}
+.btn{border:0;border-radius:8px;background:#1f7ae0;color:#fff;font:600 14px system-ui;padding:8px 12px;min-height:38px;cursor:pointer}
+.ar{display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.ar svg{filter:drop-shadow(0 1px 1px #0008)}
+.ar span{font:700 12px system-ui;color:#fff;background:#0a2540e0;border-radius:6px;padding:0 4px;margin-top:-2px;white-space:nowrap}
+.ar.cour span{background:#0f766ee6}
+.ar.mer span{background:#6d28d9e6;border:2px solid;padding:1px 5px;border-radius:10px}
+.tag{color:#fff;border-radius:5px;padding:0 5px;margin-right:4px;font-size:12px}
+.leg{flex-direction:column;align-items:flex-start;gap:2px}
+#panel{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:75vh;overflow:auto;background:#fff;color:#0a1a2a;border-radius:16px 16px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0005;transform:translateY(110%);transition:transform .25s}
+#panel.open{transform:none}
+#panel h3{margin:0 0 8px;font-size:17px;display:flex;justify-content:space-between;align-items:center}
+#panel iframe{border:0;width:100%;height:290px}
+#panel a{display:block;padding:9px 0;color:#1f7ae0;text-decoration:none;border-top:1px solid #e3e9f0}
+.msg{background:#fde8e8;color:#8a1c1c}
+.leg{display:flex;font-size:12px}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:3px;vertical-align:-1px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="top">
+  <div class="grp" id="spots"></div>
+  <div class="grp" id="modes">
+    <button data-m="vent">➤ Vent</button>
+    <button data-m="cour">» Courant</button>
+    <button data-m="mer">〰 Mer</button>
+  </div>
+  <div class="info" id="pression">Pression…</div>
+  <button class="btn" id="btnMaree">Marée</button>
+</div>
+
+<div class="bot">
+  <div class="info leg" id="leg"></div>
+  <div class="timebox">
+    <div class="row"><span id="tlabel">…</span><span id="etat" style="font-size:12px;opacity:.8"></span></div>
+    <input type="range" id="slider" min="0" max="0" value="0" aria-label="Heure de la prévision">
+    <div class="days" id="days"></div>
+  </div>
+</div>
+
+<div id="panel">
+  <h3><span id="ptitre">Marée</span><button class="btn" id="fermer">Fermer</button></h3>
+  <iframe id="shom" title="Horaires de marée SHOM"></iframe>
+  <div id="liens"></div>
+  <p style="font-size:12px;color:#5a6b7d">Vent/pression : Météo-France AROME/ARPEGE. Mer : MFWAM. Courant : Ifremer MARC MARS2D Bretagne Sud (maille 250 m, licence ouverte), sinon SMOC (maille ~8 km, non fiable près des côtes). Données Open-Meteo. Fonds : couches publiques © Shom (non certifiées pour la navigation), © OpenSeaMap, © OpenStreetMap.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+// ---------- Réglages ----------
+const SPOTS = [
+  {id:'loire', nom:'Loire', centre:[47.24,-2.05], zoom:10, shom:'SAINT-NAZAIRE', shomNom:'Saint-Nazaire'},
+  {id:'crouesty', nom:'Crouesty', centre:[47.52,-2.92], zoom:11, shom:'PORT-NAVALO', shomNom:'Port-Navalo (à 1,5 M du Crouesty)'}
+];
+// Seuils (Fantasia 27) : [orange dès, rouge dès]
+const SEUILS = {vent:[15,22], vague:[1,2], cour:[1.5,3]};
+const COLS = 6, ROWS = 7;
+
+// ---------- Carte ----------
+const shomTile = layer => L.tileLayer(
+  `https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=${layer}&style=normal&tilematrixset=3857&format=image/png&tilematrix={z}&tilerow={y}&tilecol={x}`,
+  {maxNativeZoom:15, maxZoom:18, attribution:'© Shom'});
+const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenStreetMap'});
+const prof = shomTile('BATHYELLI_ZH_PYR_PNG_3857_WMTS');
+const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS');
+const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS');
+const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenSeaMap'});
+
+let spot = SPOTS[1];
+try { const s = localStorage.getItem('spot'); if (SPOTS.find(x=>x.id===s)) spot = SPOTS.find(x=>x.id===s); } catch(e){}
+const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali, osmSea]}).setView(spot.centre, spot.zoom);
+L.control.layers({'Plan OpenStreetMap':osm}, {'Profondeurs Shom':prof, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const calque = L.layerGroup().addTo(map);
+
+// ---------- Outils ----------
+const $ = id => document.getElementById(id);
+const f = (v,d=0) => v==null||isNaN(v) ? '–' : v.toFixed(d).replace('.',',');
+const pts = ['N','NE','E','SE','S','SO','O','NO'];
+const card = d => d==null ? '' : pts[Math.round(d/45)%8];
+const couleur = (v,[o,r]) => v>=r ? 'var(--bad)' : v>=o ? 'var(--warn)' : v>=o*0.5 ? 'var(--ok)' : 'var(--calm)';
+const jours = ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+const nowKey = () => { const d=new Date(),p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:00`; };
+const fleche = (deg, col, taille) => `<svg width="${taille}" height="${taille}" viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0-11 L7 4 L1.5 1.5 L1.5 11 L-1.5 11 L-1.5 1.5 L-7 4Z" fill="${col}" stroke="#fff" stroke-width="1.2"/></svg>`;
+
+let actifs = new Set(['vent','cour']), grille = [], meteo = [], mer = [], temps = [], idx = 0;
+try { const a = JSON.parse(localStorage.getItem('couches')); if (Array.isArray(a)) actifs = new Set(a); } catch(e){}
+const chevron = (deg, col) => `<svg width="26" height="26" viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M-6 2 L0 -4 L6 2 M-6 9 L0 3 L6 9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-6 2 L0 -4 L6 2 M-6 9 L0 3 L6 9" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+// ---------- Courants Ifremer MARC (MARS2D Bretagne Sud, maille 250 m) ----------
+const MARC = 'https://tds1.ifremer.fr/thredds/wms/MARC-SUDBZH250-L1_MARS2D-FOR_FULL_TIME_SERIE';
+const MARC_BBOX = [-4.23, 46.78, -1.96, 47.93];
+let marc = null, marcGrille = null, marcFin = null, marcErreur = '';
+const dansMarc = ([la, lo]) => lo > MARC_BBOX[0] && lo < MARC_BBOX[2] && la > MARC_BBOX[1] && la < MARC_BBOX[3];
+const cleLocale = d => { const p = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+async function finMarc(){
+  if (marcFin) return marcFin;
+  const j = await (await fetch(`${MARC}?request=GetMetadata&item=layerDetails&layerName=U`)).json();
+  const an = Math.max(...Object.keys(j.datesWithData).map(Number));
+  const mois = Math.max(...Object.keys(j.datesWithData[an]).map(Number));
+  const jour = Math.max(...j.datesWithData[an][mois]);
+  return marcFin = new Date(Date.UTC(an, mois, jour, 23, 0));
+}
+async function serieMarc(couche, [la, lo], debut, fin){
+  const u = `${MARC}?service=WMS&version=1.1.1&request=GetFeatureInfo&layers=${couche}&query_layers=${couche}&styles=&srs=EPSG:4326&bbox=${lo-0.001},${la-0.001},${lo+0.001},${la+0.001}&width=3&height=3&x=1&y=1&info_format=text/xml&time=${debut.toISOString()}/${fin.toISOString()}`;
+  const x = new DOMParser().parseFromString(await (await fetch(u)).text(), 'text/xml');
+  const out = {};
+  x.querySelectorAll('FeatureInfo').forEach(fi => {
+    const t = new Date(fi.querySelector('time').textContent), v = parseFloat(fi.querySelector('value').textContent);
+    if (t.getUTCMinutes() === 0 && isFinite(v)) out[cleLocale(t)] = v;
+  });
+  return out;
+}
+async function chargerMarc(){
+  if (marcGrille === grille) return;
+  marcGrille = grille; marc = null; marcErreur = '';
+  const pts = grille.map((p,i) => [p,i]).filter(([p]) => dansMarc(p));
+  if (!pts.length) return;
+  $('etat').textContent = 'courants Ifremer…';
+  try {
+    const fin = await finMarc(), debut = new Date(); debut.setMinutes(0,0,0); debut.setHours(debut.getHours() - 1);
+    const res = new Array(grille.length).fill(null);
+    let k = 0;
+    const tache = async () => { while (k < pts.length) { const [p,i] = pts[k++];
+      const [u, v] = await Promise.all([serieMarc('U', p, debut, fin), serieMarc('V', p, debut, fin)]);
+      const s = {}; for (const t in u) if (v[t] != null) s[t] = [Math.hypot(u[t], v[t]) * 1.94384, (Math.atan2(u[t], v[t]) * 180 / Math.PI + 360) % 360];
+      res[i] = s; } };
+    await Promise.all([tache(), tache(), tache(), tache(), tache()]);
+    if (marcGrille === grille) { marc = res; $('etat').textContent = 'courants Ifremer à jour'; }
+  } catch(e) {
+    marcErreur = 'Courants Ifremer inaccessibles depuis le navigateur : affichage du modèle large (8 km).';
+    $('etat').textContent = '';
+  }
+}
+
+// ---------- Données ----------
+function construireGrille(){
+  const b = map.getBounds().pad(-0.08), s = b.getSouth(), n = b.getNorth(), w = b.getWest(), e = b.getEast();
+  const g = [];
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    g.push([+(s+(n-s)*(r+0.5)/ROWS).toFixed(3), +(w+(e-w)*(c+0.5)/COLS).toFixed(3)]);
+  return g;
+}
+async function getJSON(u){ const r = await fetch(u); if(!r.ok) throw new Error(r.status); const j = await r.json(); return Array.isArray(j) ? j : [j]; }
+
+async function charger(){
+  $('etat').textContent = 'mise à jour…';
+  grille = construireGrille();
+  const la = grille.map(p=>p[0]).join(','), lo = grille.map(p=>p[1]).join(',');
+  const wBase = `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&wind_speed_unit=kn&timezone=Europe%2FParis&forecast_days=4`;
+  const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,ocean_current_velocity,ocean_current_direction&timezone=Europe%2FParis&forecast_days=4`;
+  try {
+    try { meteo = await getJSON(wBase + '&models=meteofrance_seamless'); } catch(e){ meteo = await getJSON(wBase); }
+    try { mer = await getJSON(mUrl); } catch(e){ mer = []; }
+    temps = meteo[0].hourly.time;
+    try { localStorage.setItem('cache', JSON.stringify({grille, meteo, mer, t:Date.now()})); } catch(e){}
+    $('etat').textContent = 'à jour ' + new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  } catch(e){
+    try { const c = JSON.parse(localStorage.getItem('cache')); ({grille, meteo, mer} = c); temps = meteo[0].hourly.time;
+      $('etat').textContent = 'hors ligne – données du ' + new Date(c.t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+    catch(_){ $('etat').textContent = 'pas de connexion'; return; }
+  }
+  preparerSlider(); dessiner();
+  if (actifs.has('cour')) { await chargerMarc(); dessiner(); }
+}
+
+function preparerSlider(){
+  const s = $('slider'), k = nowKey();
+  s.max = temps.length - 1;
+  if (!temps[idx] || idx === 0) { idx = Math.max(0, temps.findIndex(t => t >= k)); }
+  s.value = idx;
+  const vus = [...new Set(temps.map(t => t.slice(0,10)))];
+  $('days').innerHTML = vus.map(j => { const d = new Date(j+'T12:00'); return `<span>${jours[d.getDay()]} ${d.getDate()}</span>`; }).join('');
+}
+
+// ---------- Affichage ----------
+function dessiner(){
+  calque.clearLayers();
+  if (!temps.length) return;
+  const t = temps[idx], d = new Date(t);
+  $('tlabel').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h`;
+
+  const poser = (p, cls, html, anchor) => calque.addLayer(L.marker(p, {interactive:false,
+    icon:L.divIcon({className:'', html:`<div class="ar ${cls}">${html}</div>`, iconSize:[80,50], iconAnchor:anchor})}));
+  const nb = actifs.size;
+  grille.forEach((p, i) => {
+    const w = meteo[i] && meteo[i].hourly, m = mer[i] && mer[i].hourly;
+    const merOk = m && Math.abs(mer[i].latitude - p[0]) + Math.abs(mer[i].longitude - p[1]) <= 0.08;
+    // VENT : grosse flèche pleine, étiquette bleu nuit, au point
+    if (actifs.has('vent') && w && w.wind_speed_10m[idx] != null) {
+      const v = w.wind_speed_10m[idx], g = w.wind_gusts_10m[idx], dir = w.wind_direction_10m[idx];
+      poser(p, 'vent', fleche((dir+180)%360, couleur(v, SEUILS.vent), 30) + `<span>${f(v)} <small>(${f(g)})</small> kn</span>`, [40,18]);
+    }
+    // COURANT : chevrons creux, étiquette turquoise, décalé à droite
+    let c = null;
+    if (marc && marc[i]) c = marc[i][t] || null;
+    else if (merOk && !(marc && dansMarc(p)) && m.ocean_current_velocity[idx] != null) c = [m.ocean_current_velocity[idx]/1.852, m.ocean_current_direction[idx]];
+    if (actifs.has('cour') && c)
+      poser(p, 'cour', chevron(c[1], couleur(c[0], SEUILS.cour)) + `<span>${f(c[0],1)} nd</span>`, nb > 1 ? [0,-6] : [40,18]);
+    // MER : pastille violette avec vague, bordure à la couleur du seuil, décalée à gauche
+    if (actifs.has('mer') && merOk && m.wave_height[idx] != null) {
+      const h = m.wave_height[idx], per = m.wave_period[idx], dir = m.wave_direction[idx];
+      poser(p, 'mer', `<span style="border-color:${couleur(h, SEUILS.vague)}">〰 ${f(h,1)} m · ${f(per)} s ${card(dir)}</span>`, nb > 1 ? [80,-6] : [40,10]);
+    }
+  });
+
+  // Pression au point le plus proche du centre
+  const c = map.getCenter();
+  let best = 0, dmin = 1e9;
+  grille.forEach((p,i) => { const dd = (p[0]-c.lat)**2 + (p[1]-c.lng)**2; if (dd < dmin) { dmin = dd; best = i; } });
+  const pr = meteo[best] && meteo[best].hourly.pressure_msl;
+  if (pr && pr[idx] != null) {
+    const dp = idx >= 3 ? pr[idx] - pr[idx-3] : pr[idx+3] - pr[idx];
+    const tend = dp <= -3 ? '↓↓ forte baisse' : dp <= -1 ? '↓ baisse' : dp >= 1 ? '↑ hausse' : '→ stable';
+    $('pression').innerHTML = `<b>${f(pr[idx])} hPa</b> ${tend} <small>(${dp>0?'+':''}${f(dp,1)}/3 h)</small>`;
+    $('pression').style.background = dp <= -3 ? '#fde8e8' : '';
+  }
+
+  const lignes = [];
+  if (actifs.has('vent')) lignes.push(`<div><b class="tag" style="background:#0a2540">➤ Vent</b> kn (rafales) · orange ≥ ${SEUILS.vent[0]}, rouge ≥ ${SEUILS.vent[1]}</div>`);
+  if (actifs.has('cour')) lignes.push(`<div><b class="tag" style="background:#0f766e">» Courant</b> ${marc ? 'Ifremer 250 m' : 'large 8 km'} · orange ≥ ${SEUILS.cour[0]}, rouge ≥ ${SEUILS.cour[1]} nd</div>`);
+  if (actifs.has('mer')) lignes.push(`<div><b class="tag" style="background:#6d28d9">〰 Mer</b> hauteur, période, provenance · orange ≥ ${SEUILS.vague[0]}, rouge ≥ ${SEUILS.vague[1]} m</div>`);
+  if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#8a1c1c">${marcErreur}</div>`);
+  $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
+}
+
+// ---------- Marée ----------
+function spotProche(){
+  const c = map.getCenter();
+  return SPOTS.reduce((a,b) => map.distance(c, a.centre) < map.distance(c, b.centre) ? a : b);
+}
+function ouvrirMaree(){
+  const s = spotProche();
+  $('ptitre').textContent = 'Marée – ' + s.shomNom;
+  $('shom').srcdoc = `<!DOCTYPE html><html><body style="margin:0"><script src="https://services.data.shom.fr/hdm/vignette/grande/${s.shom}?locale=fr"><\/script></body></html>`;
+  $('liens').innerHTML = [
+    ['Bulletin officiel Météo-France (BMS côte)', 'https://meteofrance.com/meteo-marine'],
+    ['Marées SHOM – ' + s.shomNom, 'https://maree.shom.fr/harbor/' + s.shom],
+    ['Courants de marée (data.shom.fr)', 'https://data.shom.fr']
+  ].map(([t,u]) => `<a href="${u}" target="_blank" rel="noopener">${t} ›</a>`).join('');
+  $('panel').classList.add('open');
+}
+
+// ---------- Événements ----------
+$('spots').innerHTML = SPOTS.map(s => `<button data-id="${s.id}" class="${s===spot?'on':''}">${s.nom}</button>`).join('');
+$('spots').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  spot = SPOTS.find(s => s.id === b.dataset.id);
+  try { localStorage.setItem('spot', spot.id); } catch(e){}
+  [...$('spots').children].forEach(x => x.classList.toggle('on', x === b));
+  map.setView(spot.centre, spot.zoom);
+});
+[...$('modes').children].forEach(x => x.classList.toggle('on', actifs.has(x.dataset.m)));
+$('modes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const m = b.dataset.m;
+  actifs.has(m) ? actifs.delete(m) : actifs.add(m);
+  b.classList.toggle('on', actifs.has(m));
+  try { localStorage.setItem('couches', JSON.stringify([...actifs])); } catch(e){}
+  dessiner();
+  if (m === 'cour' && actifs.has('cour')) chargerMarc().then(dessiner);
+});
+$('slider').addEventListener('input', e => { idx = +e.target.value; dessiner(); });
+$('btnMaree').onclick = ouvrirMaree;
+$('fermer').onclick = () => $('panel').classList.remove('open');
+let tempo; map.on('moveend', () => { clearTimeout(tempo); tempo = setTimeout(charger, 700); });
+
+charger();
+}
+</script>
+</body>
+</html>
