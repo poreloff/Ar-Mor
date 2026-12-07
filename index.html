@@ -33,14 +33,18 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .ar span{font:700 12px system-ui;color:#fff;background:#0a2540e0;border-radius:6px;padding:0 4px;margin-top:-2px;white-space:nowrap}
 .ar.cour span{background:#0f766ee6}
 .ar.mer span{background:#6d28d9e6;border:2px solid;padding:1px 5px;border-radius:10px}
-.fiche{background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 18px #0006;padding:4px 9px 4px 6px;display:flex;flex-direction:column;pointer-events:none;width:max-content}
-.fiche .l{display:flex;align-items:center;gap:6px;height:26px;font:12px Inter,system-ui;color:#e2e8f0;white-space:nowrap}
-.fiche .l b{font-size:16px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}.fiche .l small{opacity:.65}
-.fiche .l svg{flex:none;width:22px;height:22px;overflow:visible}
-.fiche .l+.l{border-top:1px solid rgba(255,255,255,.08)}
+.puce{display:flex;gap:7px;align-items:center;background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:3px 9px 3px 5px;box-shadow:0 4px 12px #0005;white-space:nowrap;transform:translate(-50%,-50%);width:max-content;cursor:pointer;font:12px Inter,system-ui;color:#fff}
+.puce span{display:flex;align-items:center;gap:2px}.puce b{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}.puce sup{font-size:10px;opacity:.7;margin-left:1px}
+.puce svg,.det svg{width:17px;height:17px;overflow:visible;flex:none}
+.pop .leaflet-popup-content-wrapper{background:var(--glass);backdrop-filter:blur(10px);color:#e2e8f0;border:1px solid var(--line);border-radius:14px}
+.pop .leaflet-popup-tip{background:#0b1626}.pop .leaflet-popup-content{margin:10px 12px;font:13px/1.5 Inter,system-ui}
+.det div{display:flex;align-items:center;gap:6px;white-space:nowrap}.det b{color:#fff}
 .tag{display:inline-flex;align-items:center;gap:4px;margin-right:6px;font-weight:700}.tag svg{width:16px;height:16px}
 .pal{display:flex;gap:10px;flex-wrap:wrap}.pal i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
-.leg{flex-direction:column;align-items:flex-start;gap:2px}
+.leg{flex-direction:column;align-items:flex-start;gap:3px}
+.leg[hidden]{display:none!important}
+.aide{border:1px solid var(--line);background:none;color:#fff;border-radius:50%;width:30px;height:30px;font:700 14px Inter,system-ui;cursor:pointer}
+.pal.mini{gap:4px;margin-left:auto}.pal.mini i{margin:0;width:8px;height:8px}
 #panel{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:75vh;overflow:auto;background:#fff;color:#0a1a2a;border-radius:16px 16px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0005;transform:translateY(110%);transition:transform .25s}
 #panel.open{transform:none}
 #panel h3{margin:0 0 8px;font-size:17px;display:flex;justify-content:space-between;align-items:center}
@@ -49,6 +53,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .msg{background:#fde8e8;color:#8a1c1c}
 .leg{display:flex;font-size:12px}
 .leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:3px;vertical-align:-1px}
+@media (max-width:520px){.grp button{padding:7px 9px;font-size:13px;min-height:38px}.info{font-size:12px;padding:6px 9px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -67,9 +72,9 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 </div>
 
 <div class="bot">
-  <div class="info leg" id="leg"></div>
+  <div class="info leg" id="leg" hidden></div>
   <div class="timebox">
-    <div class="row"><span id="tlabel">…</span><span id="etat" style="font-size:12px;opacity:.8"></span></div>
+    <div class="row"><span id="tlabel">…</span><span class="pal mini"><i style="background:var(--calm)"></i><i style="background:var(--ok)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i></span><span id="etat" style="font-size:12px;opacity:.8"></span><button class="aide" id="btnLeg" aria-label="Légende">?</button></div>
     <input type="range" id="slider" min="0" max="0" value="0" aria-label="Heure de la prévision">
     <div class="days" id="days"></div>
   </div>
@@ -146,7 +151,7 @@ async function chargerMarc(){
     marcErreur = '';
   } catch(e) {
     marcGrille = null;
-    marcErreur = 'Courants Ifremer pas encore disponibles : affichage du modèle large (8 km).';
+    marcErreur = 'Courants Ifremer pas encore récupérés : modèle large affiché.';
   }
 }
 // Courant Ifremer au point Ifremer le plus proche (à moins de ~3 km), sinon null
@@ -159,8 +164,10 @@ function marcPres([la, lo], t){
 
 // ---------- Données ----------
 function construireGrille(){
-  const b = map.getBounds().pad(-0.08), s = b.getSouth(), n = b.getNorth(), w = b.getWest(), e = b.getEast();
-  const t = map.getSize(), COLS = Math.max(2, Math.min(6, Math.round(t.x / 250))), ROWS = Math.max(3, Math.min(5, Math.round(t.y / 190)));
+  // Zone utile : sans les barres du haut et du bas
+  const tz = map.getSize(), hg = map.containerPointToLatLng([30, Math.min(170, tz.y*0.25)]), bd = map.containerPointToLatLng([tz.x-30, tz.y - Math.min(190, tz.y*0.3)]);
+  const s = bd.lat, n = hg.lat, w = hg.lng, e = bd.lng;
+  const COLS = Math.max(2, Math.min(6, Math.round(tz.x / 220))), ROWS = Math.max(2, Math.min(5, Math.round((tz.y - 360) / 150)));
   const g = [];
   for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
     g.push([+(s+(n-s)*(r+0.5)/ROWS).toFixed(3), +(w+(e-w)*(c+0.5)/COLS).toFixed(3)]);
@@ -205,27 +212,41 @@ function dessiner(){
   const t = temps[idx], d = new Date(t);
   $('tlabel').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h`;
 
-  // Une seule fiche par point, qui regroupe les couches actives
+  // Une pastille compacte par point ; les détails s'ouvrent au toucher.
+  // Les points qui tombent dans la même maille de modèle (mêmes valeurs) ne sont affichés qu'une fois.
   let marcOk = false;
+  const vus = new Set();
   grille.forEach((p, i) => {
     const w = meteo[i] && meteo[i].hourly, m = mer[i] && mer[i].hourly;
     const merOk = m && Math.abs(mer[i].latitude - p[0]) + Math.abs(mer[i].longitude - p[1]) <= 0.08;
-    const l = [];
+    const chips = [], det = [];
+    let cle = '';
     if (actifs.has('vent') && w && w.wind_speed_10m[idx] != null) {
       const v = w.wind_speed_10m[idx], g = w.wind_gusts_10m[idx], dir = w.wind_direction_10m[idx];
-      l.push(`<div class="l">${ICO.vent((dir+180)%360, couleur(v, SEUILS.vent))}<b>${f(v)}</b><small>raf. ${f(g)} kn</small></div>`);
+      chips.push(`<span>${ICO.vent((dir+180)%360, couleur(v, SEUILS.vent))}<b>${f(v)}</b><sup>${f(g)}</sup></span>`);
+      det.push(`<div>${ICO.vent((dir+180)%360, couleur(v, SEUILS.vent))}<b>${f(v)} kn</b> rafales ${f(g)} kn · de ${card(dir)} (${Math.round(dir)}°)</div>`);
+      cle += `w${meteo[i].latitude},${meteo[i].longitude}`;
     }
     if (actifs.has('cour')) {
-      let c = marcPres(p, t);
+      let c = marcPres(p, t), src = 'Ifremer 250 m';
       if (c) marcOk = true;
-      else if (merOk && m.ocean_current_velocity[idx] != null && !(marc && dansMarc(p))) c = [m.ocean_current_velocity[idx]/1.852, m.ocean_current_direction[idx]];
-      if (c) l.push(`<div class="l">${ICO.cour(c[1], couleur(c[0], SEUILS.cour))}<b>${f(c[0],1)}</b><small>nd</small></div>`);
+      else if (merOk && m.ocean_current_velocity[idx] != null && !(marc && dansMarc(p))) { c = [m.ocean_current_velocity[idx]/1.852, m.ocean_current_direction[idx]]; src = 'modèle large'; }
+      if (c) {
+        chips.push(`<span>${ICO.cour(c[1], couleur(c[0], SEUILS.cour))}<b>${f(c[0],1)}</b></span>`);
+        det.push(`<div>${ICO.cour(c[1], couleur(c[0], SEUILS.cour))}<b>${f(c[0],1)} nd</b> vers ${card(c[1])} · ${src}</div>`);
+        cle += `c${f(c[0],1)}${Math.round(c[1]/10)}`;
+      }
     }
     if (actifs.has('mer') && merOk && m.wave_height[idx] != null) {
       const h = m.wave_height[idx];
-      l.push(`<div class="l">${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)}</b><small>m · ${f(m.wave_period[idx])} s · ${card(m.wave_direction[idx])}</small></div>`);
+      chips.push(`<span>${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)}</b></span>`);
+      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(m.wave_direction[idx])} · houle ${f(m.swell_wave_height[idx],1)} m</div>`);
+      cle += `m${mer[i].latitude},${mer[i].longitude}`;
     }
-    if (l.length) calque.addLayer(L.marker(p, {interactive:false, icon:L.divIcon({className:'', html:`<div class="fiche">${l.join('')}</div>`, iconSize:[120, 26*l.length+10], iconAnchor:[60, 13*l.length+5]})}));
+    if (!chips.length || vus.has(cle)) return;
+    vus.add(cle);
+    calque.addLayer(L.marker(p, {icon:L.divIcon({className:'', html:`<div class="puce">${chips.join('')}</div>`, iconSize:null, iconAnchor:[0,0]})})
+      .bindPopup(`<div class="det">${det.join('')}</div>`, {closeButton:false, className:'pop'}));
   });
 
   // Pression au point le plus proche du centre
@@ -289,6 +310,7 @@ $('modes').addEventListener('click', e => {
 });
 $('slider').addEventListener('input', e => { idx = +e.target.value; dessiner(); });
 $('btnMaree').onclick = ouvrirMaree;
+$('btnLeg').onclick = () => { $('leg').hidden = !$('leg').hidden; };
 $('fermer').onclick = () => $('panel').classList.remove('open');
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
 // La carte peut démarrer dans un cadre de taille nulle (onglet caché) : on la recale dès que la taille change
