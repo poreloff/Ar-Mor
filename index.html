@@ -48,7 +48,16 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #panel{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:75vh;overflow:auto;background:#fff;color:#0a1a2a;border-radius:16px 16px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0005;transform:translateY(110%);transition:transform .25s}
 #panel.open{transform:none}
 #panel h3{margin:0 0 8px;font-size:17px;display:flex;justify-content:space-between;align-items:center}
-#panel iframe{border:0;width:100%;height:290px}
+#panel iframe{border:0;width:100%;height:420px;pointer-events:none;border-radius:12px;background:#fff}
+#panel .note{font-size:12px;color:#5a6b7d;margin:6px 0 0}
+/* Calques : au-dessus des barres et dans le même style */
+.leaflet-top.leaflet-right{z-index:1002}
+.leaflet-control-layers{background:var(--glass)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line)!important;border-radius:14px!important;box-shadow:0 6px 20px #0005!important;color:#e2e8f0}
+.leaflet-control-layers-toggle{width:44px!important;height:44px!important;filter:invert(1) brightness(1.6)}
+.leaflet-control-layers-expanded{padding:10px 14px!important;font:14px/1.9 Inter,system-ui}
+.leaflet-control-layers-expanded label{min-height:34px;display:flex;align-items:center}
+.leaflet-control-layers input{width:18px;height:18px;margin-right:8px;accent-color:var(--acc)}
+.leaflet-control-layers-separator{border-top-color:var(--line)!important}
 #panel a{display:block;padding:9px 0;color:#1f7ae0;text-decoration:none;border-top:1px solid #e3e9f0}
 .msg{background:#fde8e8;color:#8a1c1c}
 .leg{display:flex;font-size:12px}
@@ -82,7 +91,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 
 <div id="panel">
   <h3><span id="ptitre">Marée</span><button class="btn" id="fermer">Fermer</button></h3>
-  <iframe id="shom" title="Horaires de marée SHOM"></iframe>
+  <iframe id="shom" title="Horaires de marée SHOM" tabindex="-1"></iframe>
+  <p class="note">Tableau officiel du SHOM, en lecture seule : fais glisser pour défiler. Pour le détail heure par heure, utilise le lien ci-dessous.</p>
   <div id="liens"></div>
   <p style="font-size:12px;color:#5a6b7d">Vent/pression : Météo-France AROME/ARPEGE. Mer : MFWAM. Courant : Ifremer MARC MARS2D Bretagne Sud (maille 250 m, licence ouverte), sinon SMOC (maille ~8 km, non fiable près des côtes). Données Open-Meteo. Fonds : couches publiques © Shom (non certifiées pour la navigation), © OpenSeaMap, © OpenStreetMap.</p>
 </div>
