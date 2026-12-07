@@ -1,7 +1,7 @@
 """Récupère les prévisions de courant Ifremer MARC (MARS2D Bretagne Sud, maille 250 m)
 sur une grille fixe et les écrit dans data/courants.json pour la page Météo nav.
 Lancé par GitHub Actions (.github/workflows/courants.yml). Bibliothèque standard uniquement."""
-import json, math, sys, time, urllib.request, xml.etree.ElementTree as ET
+import json, math, sys, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -22,7 +22,7 @@ def grille(lo0, lo1, la0, la1, pas):
 
 
 # Large : Belle-Île, Quiberon, Houat/Hoëdic, Vilaine, Le Croisic. Fin : golfe du Morbihan et ses passes.
-POINTS = sorted(set(grille(-3.30, -2.40, 47.22, 47.66, 0.035) + grille(-2.98, -2.68, 47.53, 47.65, 0.010)))
+POINTS = sorted(set(grille(-3.30, -2.40, 47.22, 47.66, 0.05) + grille(-2.98, -2.68, 47.53, 47.65, 0.015)))
 
 
 ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Morvar-ch)"}
@@ -33,10 +33,14 @@ def get(url, essais=5):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=ENTETES), timeout=90) as r:
                 return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 400 or i == essais - 1:  # requête invalide : inutile d'insister
+                raise
+            time.sleep(30 * (i + 1) if e.code == 429 else 10 * (i + 1))
         except Exception:
             if i == essais - 1:
                 raise
-            time.sleep(15 * (i + 1))
+            time.sleep(10 * (i + 1))
 
 
 def fin_dispo():
@@ -44,7 +48,9 @@ def fin_dispo():
     an = max(map(int, j["datesWithData"]))
     mois = max(map(int, j["datesWithData"][str(an)]))
     jour = max(j["datesWithData"][str(an)][str(mois)])
-    return datetime(an, mois + 1, jour, 23, 0, tzinfo=timezone.utc)
+    d = f"{an}-{mois + 1:02d}-{jour:02d}"
+    pas = json.loads(get(f"{BASE}?request=GetMetadata&item=timesteps&layerName=U&day={d}"))["timesteps"]
+    return datetime.strptime(d + "T" + max(pas)[:8], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
 
 
 def serie(couche, la, lo, debut, fin):
@@ -64,6 +70,7 @@ def serie(couche, la, lo, debut, fin):
 
 
 def point(p, debut, fin):
+    time.sleep(0.3)  # rester discret avec le serveur d'Ifremer
     try:
         u, v = serie("U", *p, debut, fin), serie("V", *p, debut, fin)
     except Exception as e:
@@ -76,7 +83,7 @@ def point(p, debut, fin):
 def main():
     fin = fin_dispo()
     debut = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(2) as ex:
         res = list(ex.map(lambda p: point(p, debut, fin), POINTS))
     temps = sorted({t for _, s in res for t in s})
     pts, vit, dirs = [], [], []
