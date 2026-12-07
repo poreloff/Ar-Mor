@@ -92,7 +92,7 @@ const shomTile = layer => L.tileLayer(
   {maxNativeZoom:15, maxZoom:18, attribution:'© Shom'});
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenStreetMap'});
 const prof = shomTile('BATHYELLI_ZH_PYR_PNG_3857_WMTS');
-const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS');
+const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS'); bali.options.minZoom = 12; // illisible en vue large
 const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS');
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenSeaMap'});
 
@@ -282,7 +282,7 @@ $('modes').addEventListener('click', e => {
 $('slider').addEventListener('input', e => { idx = +e.target.value; dessiner(); });
 $('btnMaree').onclick = ouvrirMaree;
 $('fermer').onclick = () => $('panel').classList.remove('open');
-let tempo; map.on('moveend', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
+let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
 // La carte peut démarrer dans un cadre de taille nulle (onglet caché) : on la recale dès que la taille change
 new ResizeObserver(() => map.invalidateSize()).observe($('map'));
 
