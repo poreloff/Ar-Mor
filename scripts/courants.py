@@ -1,7 +1,7 @@
 """Récupère les prévisions de courant Ifremer MARC (MARS2D Bretagne Sud, maille 250 m)
 sur une grille fixe et les écrit dans data/courants.json pour la page Météo nav.
 Lancé par GitHub Actions (.github/workflows/courants.yml). Bibliothèque standard uniquement."""
-import json, math, sys, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
+import json, math, os, sys, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -23,10 +23,11 @@ def grille(lo0, lo1, la0, la1, pas):
 
 # Large : Belle-Île, Quiberon, Houat/Hoëdic, Vilaine, Le Croisic. Fin : golfe du Morbihan et ses passes.
 # Le golfe d'abord (prioritaire), puis le large ; sans doublons.
-_golfe = grille(-2.98, -2.68, 47.53, 47.65, 0.015)
-POINTS = _golfe + [p for p in grille(-3.30, -2.40, 47.22, 47.66, 0.05) if p not in set(_golfe)]
-BUDGET_S = 40 * 60  # au-delà, on enregistre ce qu'on a (le serveur peut être lent)
-HORIZON_H = 72
+# Ifremer répond lentement (~20 s par point depuis GitHub) : grille volontairement légère.
+_golfe = grille(-2.98, -2.68, 47.53, 47.65, 0.03)
+POINTS = _golfe + [p for p in grille(-3.30, -2.40, 47.22, 47.62, 0.10) if p not in set(_golfe)]
+BUDGET_S = 45 * 60  # au-delà, on enregistre ce qu'on a
+HORIZON_H = 48
 
 
 ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Morvar-ch)"}
@@ -97,7 +98,7 @@ def main():
     fin = min(fin_dispo(), datetime.now(timezone.utc) + timedelta(hours=HORIZON_H))
     fin = fin.replace(minute=0, second=0, microsecond=0)
     debut = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
-    with ThreadPoolExecutor(2) as ex:
+    with ThreadPoolExecutor(3) as ex:
         res = list(ex.map(lambda p: point(p, debut, fin), POINTS))
     temps = sorted({t for _, s in res for t in s})
     pts, vit, dirs = [], [], []
@@ -107,8 +108,9 @@ def main():
         pts.append(list(p))
         vit.append([round(s[t][0], 1) if t in s else None for t in temps])
         dirs.append([round(s[t][1]) if t in s else None for t in temps])
-    if len(pts) < 20:
+    if len(pts) < 10:
         sys.exit(f"Trop peu de points valides ({len(pts)}), fichier non modifié.")
+    os.makedirs("data", exist_ok=True)
     with open("data/courants.json", "w") as f:
         json.dump({"source": "Ifremer MARC MARS2D SUDBZH250 (licence ouverte Etalab)",
                    "genere": datetime.now(timezone.utc).isoformat(timespec="minutes"),
