@@ -18,5 +18,5 @@ echo "Raster : $RASTER"; gdalinfo "$RASTER" | head -30
 python3 scripts/fonds_couleurs.py "$RASTER" "$T/couleurs.txt"
 gdaldem color-relief -alpha "$RASTER" "$T/couleurs.txt" "$T/couleur.tif"
 rm -rf tiles/fonds
-gdal2tiles.py --xyz -z 8-14 -w none -r near --processes=4 "$T/couleur.tif" tiles/fonds > /dev/null
+gdal2tiles.py --xyz --s_srs EPSG:4326 -z 8-14 -w none -r near --processes=4 "$T/couleur.tif" tiles/fonds > /dev/null
 du -sh tiles/fonds; find tiles/fonds -name '*.png' | wc -l
