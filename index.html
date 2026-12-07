@@ -25,8 +25,15 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .timebox{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);color:#fff;border-radius:16px;padding:10px 14px 12px;box-shadow:0 6px 20px #0005}
 .timebox .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #tlabel{font-weight:700;font-size:16px}
-#slider{width:100%;margin-top:6px;accent-color:#4da3ff;height:28px}
-.days{display:flex;justify-content:space-between;font-size:12px;opacity:.75}
+.frise{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x proximity;margin-top:8px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.frise::-webkit-scrollbar{display:none}
+.frise .j{flex:none;align-self:stretch;display:flex;align-items:center;padding:0 6px 0 10px;font:800 12px Inter,system-ui;color:var(--acc);text-transform:capitalize;border-left:1px solid var(--line);white-space:nowrap}
+.frise .j:first-child{border-left:0;padding-left:0}
+.frise button{flex:none;scroll-snap-align:center;min-width:44px;height:44px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.06);color:#cbd5e1;font:700 14px Inter,system-ui;cursor:pointer;font-variant-numeric:tabular-nums}
+.frise button.nuit{color:#7b8aa0}
+.frise button.on{background:var(--acc);color:#0b1626;border-color:var(--acc)}
+.frise button.mnt{border-color:var(--line)}
+.maint{border:1px solid var(--line);background:none;color:#e2e8f0;border-radius:10px;padding:4px 9px;font:600 12px Inter,system-ui;cursor:pointer}
 .btn{border:0;border-radius:12px;background:var(--acc);color:#0b1626 !important;color:#fff;font:600 14px system-ui;padding:8px 12px;min-height:38px;cursor:pointer}
 .ar{display:flex;flex-direction:column;align-items:center;pointer-events:none}
 .ar svg{filter:drop-shadow(0 1px 1px #0008)}
@@ -36,6 +43,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .puce{display:flex;gap:7px;align-items:center;background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:3px 9px 3px 5px;box-shadow:0 4px 12px #0005;white-space:nowrap;transform:translate(-50%,-50%);width:max-content;cursor:pointer;font:12px Inter,system-ui;color:#fff}
 .puce span{display:flex;align-items:center;gap:2px}.puce b{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}.puce sup{font-size:10px;opacity:.7;margin-left:1px}
 .puce svg,.det svg{width:17px;height:17px;overflow:visible;flex:none}
+.puce .dm{display:flex;margin-left:1px;opacity:.9}.puce .dm svg{width:13px;height:13px}
 .pop .leaflet-popup-content-wrapper{background:var(--glass);backdrop-filter:blur(10px);color:#e2e8f0;border:1px solid var(--line);border-radius:14px}
 .pop .leaflet-popup-tip{background:#0b1626}.pop .leaflet-popup-content{margin:10px 12px;font:13px/1.5 Inter,system-ui}
 .det div{display:flex;align-items:center;gap:6px;white-space:nowrap}.det b{color:#fff}
@@ -49,6 +57,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #panel.open{transform:none}
 #panel h3{margin:0 0 8px;font-size:17px;display:flex;justify-content:space-between;align-items:center}
 #panel iframe{border:0;width:100%;height:420px;pointer-events:none;border-radius:12px;background:#fff}
+.eau{display:flex;align-items:center;gap:6px;cursor:pointer;font:inherit;font-size:13px}.eau svg{width:18px;height:18px}.eau b{color:#fff}
+.eaudet{background:#eef6fb;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.45}.eaudet small{color:#5a6b7d}
 #panel .note{font-size:12px;color:#5a6b7d;margin:6px 0 0}
 /* Calques : au-dessus des barres et dans le même style */
 .leaflet-top.leaflet-right{z-index:1002}
@@ -77,20 +87,21 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
     <button data-m="mer" id="bMer">Mer</button>
   </div>
   <div class="info" id="pression">Pression…</div>
+  <button class="info eau" id="eau" hidden></button>
   <button class="btn" id="btnMaree">Marée</button>
 </div>
 
 <div class="bot">
   <div class="info leg" id="leg" hidden></div>
   <div class="timebox">
-    <div class="row"><span id="tlabel">…</span><span class="pal mini"><i style="background:var(--calm)"></i><i style="background:var(--ok)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i></span><span id="etat" style="font-size:12px;opacity:.8"></span><button class="aide" id="btnLeg" aria-label="Légende">?</button></div>
-    <input type="range" id="slider" min="0" max="0" value="0" aria-label="Heure de la prévision">
-    <div class="days" id="days"></div>
+    <div class="row"><span id="tlabel">…</span><button class="maint" id="btnNow">Maintenant</button><span class="pal mini"><i style="background:var(--calm)"></i><i style="background:var(--ok)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i></span><span id="etat" style="font-size:12px;opacity:.8"></span><button class="aide" id="btnLeg" aria-label="Légende">?</button></div>
+    <div class="frise" id="frise" role="listbox" aria-label="Heure de la prévision"></div>
   </div>
 </div>
 
 <div id="panel">
   <h3><span id="ptitre">Marée</span><button class="btn" id="fermer">Fermer</button></h3>
+  <div id="eaudet"></div>
   <iframe id="shom" title="Horaires de marée SHOM" tabindex="-1"></iframe>
   <p class="note">Tableau officiel du SHOM, en lecture seule : fais glisser pour défiler. Pour le détail heure par heure, utilise le lien ci-dessous.</p>
   <div id="liens"></div>
@@ -136,6 +147,7 @@ const nowKey = () => { const d=new Date(),p=n=>String(n).padStart(2,'0'); return
 const ICO = {
   vent: (deg, col) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0-11 L7.5 6 L0 2.5 L-7.5 6Z" fill="${col}"/></svg>`,
   cour: (deg, col) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M-6 -1 L0 -7 L6 -1 M-6 6 L0 0 L6 6" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  dirm: (deg) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0 9 L0 -8 M-5 -3 L0 -8 L5 -3" fill="none" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   mer: (col) => `<svg viewBox="0 0 24 24"><path d="M2 9c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1M2 16c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/></svg>`
 };
 
@@ -150,6 +162,22 @@ const dansMarc = ([la, lo]) => lo > MARC_BBOX[0] && lo < MARC_BBOX[2] && la > MA
 const cleLocale = d => { const p = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 
 // Fichier data/courants.json mis à jour deux fois par jour par GitHub (scripts/courants.py)
+// Hauteurs d'eau Shom (data/niveaux.json, mis à jour avec les courants)
+let niv = null;
+async function chargerNiveaux(){
+  if (niv) return;
+  try { const r = await fetch('data/niveaux.json', {cache:'no-cache'}); if (r.ok) niv = await r.json(); } catch(e){}
+}
+function eauPres(t){
+  if (!niv) return null;
+  const c = map.getCenter();
+  const sp = Object.values(niv.spots).reduce((a,b) => !a || map.distance(c,[b.lat,b.lon]) < map.distance(c,[a.lat,a.lon]) ? b : a, null);
+  if (!sp || map.distance(c, [sp.lat, sp.lon]) > 40000) return null;
+  const h = sp.hauteur[t]; if (h == null) return null;
+  const k = Object.keys(sp.hauteur), i = k.indexOf(t), suiv = sp.hauteur[k[i+1]], prec = sp.hauteur[k[i-1]];
+  const pente = suiv != null ? suiv - h : prec != null ? h - prec : 0;
+  return {sp, h, pente, surcote: sp.surcote[t]};
+}
 async function chargerMarc(){
   if (marc || marcGrille) return;
   marcGrille = true;
@@ -190,7 +218,7 @@ async function charger(){
   grille = construireGrille();
   const la = grille.map(p=>p[0]).join(','), lo = grille.map(p=>p[1]).join(',');
   const wBase = `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&wind_speed_unit=kn&timezone=Europe%2FParis&forecast_days=4`;
-  const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,ocean_current_velocity,ocean_current_direction&timezone=Europe%2FParis&forecast_days=4`;
+  const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,ocean_current_velocity,ocean_current_direction&timezone=Europe%2FParis&forecast_days=4`;
   try {
     try { meteo = await getJSON(wBase + '&models=meteofrance_seamless'); } catch(e){ meteo = await getJSON(wBase); }
     try { mer = await getJSON(mUrl); } catch(e){ mer = []; }
@@ -203,16 +231,30 @@ async function charger(){
     catch(_){ $('etat').textContent = 'pas de connexion'; return; }
   }
   preparerSlider(); dessiner();
+  await chargerNiveaux(); dessiner();
   if (actifs.has('cour')) { await chargerMarc(); dessiner(); }
 }
 
+// Frise horaire : un bouton par heure, groupés par jour, défilement horizontal
+let iNow = 0;
 function preparerSlider(){
-  const s = $('slider'), k = nowKey();
-  s.max = temps.length - 1;
-  if (!temps[idx] || idx === 0) { idx = Math.max(0, temps.findIndex(t => t >= k)); }
-  s.value = idx;
-  const vus = [...new Set(temps.map(t => t.slice(0,10)))];
-  $('days').innerHTML = vus.map(j => { const d = new Date(j+'T12:00'); return `<span>${jours[d.getDay()]} ${d.getDate()}</span>`; }).join('');
+  const k = nowKey();
+  iNow = Math.max(0, temps.findIndex(t => t >= k));
+  if (!temps[idx] || idx === 0) idx = iNow;
+  let html = '', jPrec = '';
+  temps.forEach((t, i) => {
+    if (i < iNow) return;                       // pas d'heures passées
+    const j = t.slice(0,10), h = +t.slice(11,13);
+    if (j !== jPrec) { jPrec = j; const d = new Date(j+'T12:00'); html += `<span class="j">${jours[d.getDay()]} ${d.getDate()}</span>`; }
+    html += `<button data-i="${i}" class="${h < 7 || h > 20 ? 'nuit' : ''}${i === iNow ? ' mnt' : ''}">${h}h</button>`;
+  });
+  $('frise').innerHTML = html;
+  majFrise(true);
+}
+function majFrise(centrer){
+  $('frise').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.i === idx));
+  const b = $('frise').querySelector('button.on');
+  if (b && centrer) b.scrollIntoView({inline:'center', block:'nearest', behavior:'smooth'});
 }
 
 // ---------- Affichage ----------
@@ -249,8 +291,10 @@ function dessiner(){
     }
     if (actifs.has('mer') && merOk && m.wave_height[idx] != null) {
       const h = m.wave_height[idx];
-      chips.push(`<span>${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)}</b></span>`);
-      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(m.wave_direction[idx])} · houle ${f(m.swell_wave_height[idx],1)} m</div>`);
+      const dm = m.wave_direction[idx];
+      chips.push(`<span>${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)}</b>${dm == null ? '' : `<i class="dm">${ICO.dirm((dm+180)%360)}</i>`}</span>`);
+      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(dm)}</div>`);
+      if (m.swell_wave_height[idx] != null) det.push(`<div>${ICO.dirm((m.swell_wave_direction[idx]+180)%360)}<b>houle ${f(m.swell_wave_height[idx],1)} m</b> ${f(m.swell_wave_period[idx])} s · de ${card(m.swell_wave_direction[idx])}</div>`);
       cle += `m${mer[i].latitude},${mer[i].longitude}`;
     }
     if (!chips.length || vus.has(cle)) return;
@@ -258,6 +302,11 @@ function dessiner(){
     calque.addLayer(L.marker(p, {icon:L.divIcon({className:'', html:`<div class="puce">${chips.join('')}</div>`, iconSize:null, iconAnchor:[0,0]})})
       .bindPopup(`<div class="det">${det.join('')}</div>`, {closeButton:false, className:'pop'}));
   });
+
+  // Hauteur d'eau Shom au port le plus proche
+  const e = eauPres(t);
+  $('eau').hidden = !e;
+  if (e) $('eau').innerHTML = `${ICO.mer('var(--acc)')}<b>${f(e.h,1)} m</b> ${Math.abs(e.pente) < 0.05 ? 'étale' : e.pente > 0 ? '↗ monte' : '↘ descend'}`;
 
   // Pression au point le plus proche du centre
   const c = map.getCenter();
@@ -275,7 +324,7 @@ function dessiner(){
   const blanc = '#e2e8f0';
   if (actifs.has('vent')) lignes.push(`<div><span class="tag">${ICO.vent(0, blanc)}Vent</span>moyen et rafales en kn · seuils ${SEUILS.vent[0]} / ${SEUILS.vent[1]}</div>`);
   if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>${marcOk ? 'Ifremer 250 m' : 'modèle large 8 km'} · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
-  if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur, période, provenance · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
+  if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la petite flèche fine indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
@@ -286,10 +335,17 @@ function spotProche(){
   const c = map.getCenter();
   return SPOTS.reduce((a,b) => map.distance(c, a.centre) < map.distance(c, b.centre) ? a : b);
 }
+function texteEau(){
+  const e = eauPres(temps[idx]); if (!e) return '';
+  return `<div class="eaudet"><b>Hauteur d'eau prévue à ${e.sp.nom} : ${f(e.h,1)} m</b> au-dessus du zéro des cartes, à ${new Date(temps[idx]).getHours()}h
+  (${Math.abs(e.pente) < 0.05 ? 'étale' : e.pente > 0 ? 'mer montante' : 'mer descendante'}${e.surcote != null ? `, surcote ${e.surcote > 0 ? '+' : ''}${f(e.surcote,2)} m` : ''}).
+  <br><small>Prévision Shom (modèle TOLOSA, inclut la surcote météo). Le passage au zéro des cartes est approché à ±${f(e.sp.incertitude ?? 0.4,1)} m : garde de la marge et vérifie avec l'annuaire pour passer un seuil.</small></div>`;
+}
 function ouvrirMaree(){
   const s = spotProche();
   $('ptitre').textContent = 'Marée – ' + s.shomNom;
   $('shom').srcdoc = `<!DOCTYPE html><html><body style="margin:0"><script src="https://services.data.shom.fr/hdm/vignette/grande/${s.shom}?locale=fr"><\/script></body></html>`;
+  $('eaudet').innerHTML = texteEau();
   $('liens').innerHTML = [
     ['Bulletin officiel Météo-France (BMS côte)', 'https://meteofrance.com/meteo-marine'],
     ['Marées SHOM – ' + s.shomNom, 'https://maree.shom.fr/harbor/' + s.shom],
@@ -318,8 +374,10 @@ $('modes').addEventListener('click', e => {
   dessiner();
   if (m === 'cour' && actifs.has('cour')) chargerMarc().then(dessiner);
 });
-$('slider').addEventListener('input', e => { idx = +e.target.value; dessiner(); });
+$('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; majFrise(true); dessiner(); });
+$('btnNow').onclick = () => { idx = iNow; majFrise(true); dessiner(); };
 $('btnMaree').onclick = ouvrirMaree;
+$('eau').onclick = ouvrirMaree;
 $('btnLeg').onclick = () => { $('leg').hidden = !$('leg').hidden; };
 $('fermer').onclick = () => $('panel').classList.remove('open');
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });

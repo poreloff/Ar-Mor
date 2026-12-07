@@ -24,8 +24,17 @@ def grille(lo0, lo1, la0, la1, pas):
 # Large : Belle-Île, Quiberon, Houat/Hoëdic, Vilaine, Le Croisic. Fin : golfe du Morbihan et ses passes.
 # Le golfe d'abord (prioritaire), puis le large ; sans doublons.
 # Ifremer répond lentement (~20 s par point depuis GitHub) : grille volontairement légère.
-_golfe = grille(-2.98, -2.68, 47.53, 47.65, 0.03)
-POINTS = _golfe + [p for p in grille(-3.30, -2.40, 47.22, 47.62, 0.10) if p not in set(_golfe)]
+# Passages clés d'abord (là où le courant compte vraiment), puis le golfe, puis le large.
+PASSES = [(47.552, -2.925),  # goulet du Morbihan (Port-Navalo / Kerpenhir)
+          (47.565, -2.905), (47.585, -2.880),  # chenal d'entrée, vers l'île Longue
+          (47.600, -2.850),  # passage de l'île aux Moines
+          (47.535, -2.905),  # devant le Crouesty
+          (47.455, -3.045),  # passage de la Teignouse
+          (47.385, -3.000),  # passage des Soeurs (Houat / Hoëdic)
+          (47.360, -3.100),  # passage du Béniguet
+          (47.300, -3.200)]  # entre Quiberon et Belle-Île
+_golfe = [p for p in grille(-2.98, -2.68, 47.53, 47.65, 0.03) if p not in PASSES]
+POINTS = PASSES + _golfe + [p for p in grille(-3.30, -2.40, 47.22, 47.62, 0.10) if p not in set(_golfe)]
 BUDGET_S = 45 * 60  # au-delà, on enregistre ce qu'on a
 HORIZON_H = 48
 
