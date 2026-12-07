@@ -25,15 +25,18 @@ def grille(lo0, lo1, la0, la1, pas):
 POINTS = sorted(set(grille(-3.30, -2.40, 47.22, 47.66, 0.035) + grille(-2.98, -2.68, 47.53, 47.65, 0.010)))
 
 
-def get(url, essais=3):
+ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Morvar-ch)"}
+
+
+def get(url, essais=5):
     for i in range(essais):
         try:
-            with urllib.request.urlopen(url, timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=ENTETES), timeout=90) as r:
                 return r.read()
-        except Exception as e:
+        except Exception:
             if i == essais - 1:
                 raise
-            time.sleep(3 * (i + 1))
+            time.sleep(15 * (i + 1))
 
 
 def fin_dispo():
