@@ -48,9 +48,9 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .ar span{font:700 12px system-ui;color:#fff;background:#0a2540e0;border-radius:6px;padding:0 4px;margin-top:-2px;white-space:nowrap}
 .ar.cour span{background:#0f766ee6}
 .ar.mer span{background:#6d28d9e6;border:2px solid;padding:1px 5px;border-radius:10px}
-.puce{display:flex;gap:7px;align-items:center;background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:3px 9px 3px 5px;box-shadow:0 4px 12px #0005;white-space:nowrap;transform:translate(-50%,-50%);width:max-content;cursor:pointer;font:12px Inter,system-ui;color:#fff}
-.puce span{display:flex;align-items:center;gap:2px}.puce b{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}.puce sup{font-size:10px;opacity:.7;margin-left:1px}
-.puce svg,.det svg{width:17px;height:17px;overflow:visible;flex:none}.puce svg.fl,.det svg.fl{width:11px;height:11px;margin-left:-1px}
+.puce{display:flex;gap:5px;align-items:center;background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:1px 7px 1px 3px;box-shadow:0 3px 8px #0004;white-space:nowrap;transform:translate(-50%,-50%);width:max-content;cursor:pointer;font:11px Inter,system-ui;color:#fff}
+.puce span{display:flex;align-items:center;gap:1px}.puce b{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}.puce sup{font-size:9px;opacity:.7;margin-left:1px}
+.det svg{width:17px;height:17px;overflow:visible;flex:none}.puce svg{width:13px;height:13px;overflow:visible;flex:none}.puce svg.fl{width:9px;height:9px;margin-left:-1px}.det svg.fl{width:11px;height:11px;margin-left:-1px}
 .puce .dm{display:flex;margin-left:1px;opacity:.9}.puce .dm svg{width:13px;height:13px}
 .pop .leaflet-popup-content-wrapper{background:var(--glass);backdrop-filter:blur(10px);color:#e2e8f0;border:1px solid var(--line);border-radius:14px}
 .pop .leaflet-popup-tip{background:#0b1626}.pop .leaflet-popup-content{margin:10px 12px;font:13px/1.5 Inter,system-ui}
@@ -283,7 +283,7 @@ function construireGrille(){
   // Zone utile : sans les barres du haut et du bas
   const tz = map.getSize(), hg = map.containerPointToLatLng([30, Math.min(170, tz.y*0.25)]), bd = map.containerPointToLatLng([tz.x-30, tz.y - Math.min(190, tz.y*0.3)]);
   const s = bd.lat, n = hg.lat, w = hg.lng, e = bd.lng;
-  const COLS = Math.max(2, Math.min(6, Math.round(tz.x / 220))), ROWS = Math.max(2, Math.min(5, Math.round((tz.y - 360) / 150)));
+  const COLS = Math.max(2, Math.min(5, Math.round(tz.x / 260))), ROWS = Math.max(2, Math.min(4, Math.round((tz.y - 360) / 190)));
   const g = [];
   for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
     g.push([+(s+(n-s)*(r+0.5)/ROWS).toFixed(3), +(w+(e-w)*(c+0.5)/COLS).toFixed(3)]);
@@ -309,6 +309,7 @@ async function charger(){
     catch(_){ $('etat').textContent = 'pas de connexion'; return; }
   }
   preparerSlider(); dessiner();
+  chargerChampVent();
   await chargerNiveaux(); await chargerMaregraphe(); dessiner();
   if (actifs.has('cour')) { await chargerMarc(); dessiner(); }
 }
@@ -362,9 +363,7 @@ function dessiner(){
       if (c) marcOk = true;
       else if (merOk && m.ocean_current_velocity[idx] != null && !(marc && dansMarc(p))) { c = [m.ocean_current_velocity[idx]/1.852, m.ocean_current_direction[idx]]; src = 'modèle large'; }
       if (c) {
-        chips.push(`<span>${ICO.cour(c[1], couleur(c[0], SEUILS.cour))}<b>${f(c[0],1)}</b></span>`);
         det.push(`<div>${ICO.cour(c[1], couleur(c[0], SEUILS.cour))}<b>${f(c[0],1)} nd</b> vers ${card(c[1])} · ${src}</div>`);
-        cle += `c${f(c[0],1)}${Math.round(c[1]/10)}`;
       }
     }
     if (actifs.has('mer') && merOk && m.wave_height[idx] != null) {
@@ -382,6 +381,7 @@ function dessiner(){
   });
 
   if (typeof textes === 'function') textes();   // noms et sondes autour des pastilles
+  if (typeof champs === 'function') champs();
   // Hauteur d'eau Shom au port le plus proche
   const e = eauPres(t);
   dessinerMaree(t);
@@ -399,8 +399,8 @@ function dessiner(){
 
   const lignes = [];
   const blanc = '#e2e8f0';
-  if (actifs.has('vent')) lignes.push(`<div><span class="tag">${ICO.vent(0, blanc)}Vent</span>moyen et rafales en kn · seuils ${SEUILS.vent[0]} / ${SEUILS.vent[1]}</div>`);
-  if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>${marcOk ? 'Ifremer 250 m' : 'modèle large 8 km'} · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
+  if (actifs.has('vent')) lignes.push(`<div><span class="tag">${ICO.vent(0, blanc)}Vent</span>les traînées suivent le vent (couleur = force) · pastilles : moyen et rafales en kn · seuils ${SEUILS.vent[0]} / ${SEUILS.vent[1]}</div>`);
+  if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>flèches bleues façon atlas : épaisseur et longueur = vitesse, valeur en nœuds · Ifremer 250 m · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
   if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la petite flèche indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
@@ -760,6 +760,117 @@ map.on('click', async e => {
   L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-22]}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
     .on('remove', () => { if (n === nClic) repere.remove(); }).openOn(map);
 });
+
+// ---------- Vent animé (façon Windy) et courants façon atlas Shom ----------
+let champ = null;                                   // grille de vent dense sur la vue
+async function chargerChampVent(){
+  const b = map.getBounds().pad(0.25), NX = 10, NY = 12, la = [], lo = [];
+  for (let r = 0; r < NY; r++) for (let c = 0; c < NX; c++) { la.push((b.getSouth() + (b.getNorth() - b.getSouth()) * r / (NY - 1)).toFixed(3)); lo.push((b.getWest() + (b.getEast() - b.getWest()) * c / (NX - 1)).toFixed(3)); }
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&timezone=Europe%2FParis&forecast_days=4`;
+  try { let j; try { j = await getJSON(u + '&models=meteofrance_seamless'); } catch(e) { j = await getJSON(u); }
+    champ = {s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast(), NX, NY, pts:j.map(x => x.hourly), temps:j[0].hourly.time};
+  } catch(e) { champ = null; }
+  champs();
+}
+// vent (u vers l'est, v vers le nord, en nœuds) par interpolation bilinéaire
+function ventA(lat, lon, k){
+  const c = champ; if (!c) return null;
+  const x = (lon - c.w) / (c.e - c.w) * (c.NX - 1), y = (lat - c.s) / (c.n - c.s) * (c.NY - 1);
+  if (x < 0 || y < 0 || x > c.NX - 1 || y > c.NY - 1) return null;
+  const x0 = Math.min(c.NX - 2, Math.floor(x)), y0 = Math.min(c.NY - 2, Math.floor(y)), fx = x - x0, fy = y - y0;
+  let U = 0, V = 0;
+  for (const [dx, dy, w] of [[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]) {
+    const h = c.pts[(y0 + dy) * c.NX + x0 + dx], sp = h.wind_speed_10m[k], d = h.wind_direction_10m[k] * Math.PI / 180;
+    if (sp == null) return null;
+    U += -sp * Math.sin(d) * w; V += -sp * Math.cos(d) * w;
+  }
+  return [U, V];
+}
+// Calques canvas qui suivent la carte
+function calqueCanvas(nom, z){
+  map.createPane(nom).style.zIndex = z; const pane = map.getPane(nom); pane.style.pointerEvents = 'none';
+  const cv = L.DomUtil.create('canvas', '', pane); return cv;
+}
+const cvVent = calqueCanvas('vent', 450), cvCour = calqueCanvas('courants', 440);
+function caler(cv){
+  const t = map.getSize(), r = window.devicePixelRatio || 1;
+  cv.width = t.x * r; cv.height = t.y * r; cv.style.width = t.x + 'px'; cv.style.height = t.y + 'px';
+  L.DomUtil.setPosition(cv, map.containerPointToLayerPoint([0, 0]));
+  const ctx = cv.getContext('2d'); ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, t.x, t.y); return ctx;
+}
+// --- particules de vent
+let parts = [], grilleV = null, anim = null, ctxV = null;
+const PAS = 12;
+function preparerVent(){
+  cancelAnimationFrame(anim); anim = null;
+  ctxV = caler(cvVent);
+  if (!actifs.has('vent') || !champ || !temps.length) return;
+  const k = champ.temps.indexOf(temps[idx]); if (k < 0) return;
+  const t = map.getSize(), nx = Math.ceil(t.x / PAS) + 1, ny = Math.ceil(t.y / PAS) + 1, g = new Float32Array(nx * ny * 2).fill(NaN);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const ll = map.containerPointToLatLng([i * PAS, j * PAS]), w = ventA(ll.lat, ll.lng, k);
+    if (w) { g[(j * nx + i) * 2] = w[0]; g[(j * nx + i) * 2 + 1] = -w[1]; }   // y écran vers le bas
+  }
+  grilleV = {nx, ny, g, W:t.x, H:t.y};
+  const n = Math.min(1600, Math.round(t.x * t.y / 650));
+  parts = Array.from({length:n}, () => nouvelle());
+  boucle();
+}
+const nouvelle = () => ({x:Math.random() * grilleV.W, y:Math.random() * grilleV.H, age:Math.floor(Math.random() * 90)});
+function vitesseEcran(x, y){
+  const G = grilleV, i = Math.floor(x / PAS), j = Math.floor(y / PAS);
+  if (i < 0 || j < 0 || i >= G.nx - 1 || j >= G.ny - 1) return null;
+  const fx = x / PAS - i, fy = y / PAS - j, a = (j * G.nx + i) * 2, b = a + 2, c = a + G.nx * 2, d = c + 2;
+  const u = G.g[a]*(1-fx)*(1-fy) + G.g[b]*fx*(1-fy) + G.g[c]*(1-fx)*fy + G.g[d]*fx*fy;
+  const v = G.g[a+1]*(1-fx)*(1-fy) + G.g[b+1]*fx*(1-fy) + G.g[c+1]*(1-fx)*fy + G.g[d+1]*fx*fy;
+  return isNaN(u) || isNaN(v) ? null : [u, v];
+}
+const COUL_V = v => v >= SEUILS.vent[1] ? '#dc2626' : v >= SEUILS.vent[0] ? '#d97706' : v >= SEUILS.vent[0] * .5 ? '#15803d' : '#0369a1';
+function boucle(){
+  const ctx = ctxV, G = grilleV;
+  ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0,0,0,.93)'; ctx.fillRect(0, 0, G.W, G.H); ctx.restore();
+  ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  for (const p of parts) {
+    const w = vitesseEcran(p.x, p.y);
+    if (!w || ++p.age > 100) { Object.assign(p, nouvelle(), {age:0}); continue; }
+    const sp = Math.hypot(w[0], w[1]), x2 = p.x + w[0] * .09, y2 = p.y + w[1] * .09;
+    ctx.strokeStyle = COUL_V(sp); ctx.globalAlpha = .75;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(x2, y2); ctx.stroke();
+    p.x = x2; p.y = y2;
+  }
+  ctx.globalAlpha = 1;
+  if (!document.hidden) anim = requestAnimationFrame(boucle); else anim = null;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && grilleV && !anim && actifs.has('vent')) boucle(); });
+map.on('movestart zoomstart', () => { cancelAnimationFrame(anim); anim = null; if (ctxV) ctxV.clearRect(0, 0, 1e4, 1e4); });
+map.on('zoomstart', () => cvCour.getContext('2d').clearRect(0, 0, 1e4, 1e4));
+// --- courants façon atlas : flèches pleines, épaisseur et longueur selon la vitesse
+function dessinerCourants(){
+  const ctx = caler(cvCour);
+  if (!actifs.has('cour') || !marc || !temps.length) return;
+  const t = temps[idx], j = marc.idx[t]; if (j == null) return;
+  const T = map.getSize(), pasPx = 58, eau = eauPres(t), hEau = eau ? eau.h : 2;
+  const pts = []; marc.pts.forEach(([a, b], i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v != null && d != null) pts.push([a, b, v * Math.sin(d * Math.PI / 180), v * Math.cos(d * Math.PI / 180)]); });
+  const R = 0.045;
+  for (let y = 70 + pasPx / 2; y < T.y - 60; y += pasPx) for (let x = pasPx / 2; x < T.x; x += pasPx) {
+    const ll = map.containerPointToLatLng([x, y]);
+    const z = fond(ll.lat, ll.lng); if (z != null && z > hEau - 0.3) continue;          // à terre ou à sec
+    let su = 0, sv = 0, sw = 0, dmin = 9;
+    for (const [a, b, u, v] of pts) { const dd = Math.hypot(a - ll.lat, (b - ll.lng) * .68); if (dd < R) { const w = 1 / (dd * dd + 1e-6); su += u * w; sv += v * w; sw += w; } dmin = Math.min(dmin, dd); }
+    if (!sw || (z == null && dmin > 0.025)) continue;
+    const u = su / sw, v = sv / sw, sp = Math.hypot(u, v); if (sp < 0.05) continue;
+    const ang = Math.atan2(u, v), k = Math.min(sp, 3), L = 12 + 11 * k, e = 1.5 + 2.2 * k;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.beginPath(); ctx.moveTo(-e/2, L/2); ctx.lineTo(-e/2, -L/2 + e*1.6); ctx.lineTo(-e*1.6, -L/2 + e*1.6); ctx.lineTo(0, -L/2 - e*.4); ctx.lineTo(e*1.6, -L/2 + e*1.6); ctx.lineTo(e/2, -L/2 + e*1.6); ctx.lineTo(e/2, L/2); ctx.closePath();
+    ctx.fillStyle = sp >= SEUILS.cour[1] ? '#b91c1c' : sp >= SEUILS.cour[0] ? '#c2410c' : '#1d6fd8'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
+    ctx.globalAlpha = .9; ctx.stroke(); ctx.fill(); ctx.restore();
+    if (sp >= 0.2) { ctx.font = '700 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#0b3a75';
+      const tx = x + Math.cos(ang) * 14, ty = y + Math.sin(ang) * 14 + 4, txt = f(sp, 1); ctx.strokeText(txt, tx, ty); ctx.fillText(txt, tx, ty); }
+  }
+  ctx.globalAlpha = 1;
+}
+var champs = () => { preparerVent(); dessinerCourants(); };
+map.on('resize', champs);
 
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
 // La carte peut démarrer dans un cadre de taille nulle (onglet caché) : on la recale dès que la taille change
