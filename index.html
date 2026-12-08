@@ -464,7 +464,7 @@ function texteEau(){
   return `<div class="eaudet"><b>Hauteur d'eau à ${e.sp.nom}, ${new Date(temps[idx]).getHours()}h : ${f(e.h,1)} m</b> au-dessus du zéro des cartes
   (${Math.abs(e.pente) < 0.05 ? 'étale' : e.pente > 0 ? 'mer montante' : 'mer descendante'}${e.surcote != null ? `, surcote ${e.surcote > 0 ? '+' : ''}${f(e.surcote,2)} m` : ''}).
   ${m ? `<br>Mesurée au marégraphe du Crouesty à ${hm.getHours()}h${String(hm.getMinutes()).padStart(2,'0')} : <b>${f(m.h,2)} m</b>.` : ''}
-  <br><small>Prévision Shom (modèle TOLOSA, surcote comprise)${e.biais ? `, recalée de ${e.biais > 0 ? '+' : ''}${f(e.biais,2)} m d'après les mesures du marégraphe des 6 dernières heures` : ', convertie au zéro des cartes à ±0,4 m près'}.</small></div>`;
+  <br><small>${(e.sp.astro || []).includes(temps[idx]) ? 'Au-delà de 4 jours : marée astronomique calculée à partir des mesures du marégraphe (sans effet de la météo), calée sur la prévision Shom. ' : ''}Prévision Shom (modèle TOLOSA, surcote comprise)${e.biais ? `, recalée de ${e.biais > 0 ? '+' : ''}${f(e.biais,2)} m d'après les mesures du marégraphe des 6 dernières heures` : ', convertie au zéro des cartes à ±0,4 m près'}.</small></div>`;
 }
 // Courbe de marée d'une journée (prévision Shom recalée), lecture au doigt
 let jourCourbe = null;
