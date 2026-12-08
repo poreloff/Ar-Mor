@@ -1,4 +1,4 @@
-# Ar Mor (dépôt Morvar-ch)
+# Ar Mor
 
 Page météo de navigation perso (Malamok) : vent et pression Météo-France, mer, courants Ifremer, marée SHOM.
 

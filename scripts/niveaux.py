@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
-ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Morvar-ch)"}
+ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Ar-Mor)"}
 SPOTS = [  # identifiant, nom, latitude, longitude
     ("crouesty", "Port du Crouesty", 47.540, -2.905),
     ("loire", "Saint-Nazaire", 47.270, -2.200),
