@@ -10,11 +10,15 @@ T=$(mktemp -d); mkdir -p "$T/tuiles"
 BBOX="-5.30 49.05 -1.30 46.95"        # ouest nord est sud
 trouver() { for f in $(find "$1" -type f \( -iname '*.tif' -o -iname '*.asc' -o -iname '*.grd' -o -iname '*.bag' -o -iname '*.nc' -o -iname 'hdr.adf' -o -iname '*.glz' \) | sort); do
   if gdalinfo "$f" > /dev/null 2>&1; then echo "$f"; return; fi; done; }
-fabriquer() {  # nom url resolution_lissee sigma zmax
-  local nom=$1 url=$2 res=$3 sigma=$4 zmax=$5 d="$T/$1"
+fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
+  local nom=$1 url=$2 res=$3 sigma=$4 zmax=$5 recadrer=${6:-non} d="$T/$1"
   mkdir -p "$d"; echo "== $nom"; curl -fsSL -A "$UA" -o "$d/mnt.7z" "$url"; 7z x -y -o"$d/x" "$d/mnt.7z" > /dev/null; rm "$d/mnt.7z"
   local r; r=$(trouver "$d/x"); echo "raster : $r"; gdalinfo "$r" | grep -E "Size is|Pixel Size|Origin" || true
-  gdal_translate -q -projwin $BBOX -a_srs EPSG:4326 -co TILED=YES -co COMPRESS=DEFLATE -co BIGTIFF=YES "$r" "$d/coupe.tif" || cp "$r" "$d/coupe.tif"
+  if [ "$recadrer" = oui ]; then
+    gdal_translate -q -projwin $BBOX -a_srs EPSG:4326 -co TILED=YES -co COMPRESS=DEFLATE -co BIGTIFF=YES "$r" "$d/coupe.tif"
+  else
+    gdal_translate -q -a_srs EPSG:4326 -co TILED=YES -co COMPRESS=DEFLATE "$r" "$d/coupe.tif"
+  fi
   rm -rf "$d/x"
   python3 scripts/sondes.py "$d/coupe.tif" "$nom"
   python3 scripts/lisser.py "$d/coupe.tif" "$d/flou.tif" "$sigma"
@@ -26,7 +30,7 @@ fabriquer() {  # nom url resolution_lissee sigma zmax
   rm -f "$d/couleur.tif"; du -sh "$T/tuiles/$nom"
 }
 rm -f data/sondes-*.bin data/sondes.bin; echo '[]' > data/sondes.json
-fabriquer facade "$BASE/MNT_ATL100m_HOMONIM_PBMA_4326_PACK_DL/prepackage/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA/file/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA.7z" 0.0002 1.0 14
+fabriquer facade "$BASE/MNT_ATL100m_HOMONIM_PBMA_4326_PACK_DL/prepackage/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA/file/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA.7z" 0.0002 1.0 14 oui
 fabriquer gnb "$BASE/MNT_COTIER_GNB_PAPI_SM_20m_PACK_DL/prepackage/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA/file/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA.7z" 0.000025 1.2 15
 fabriquer morbihan "$BASE/MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_4326_PACK_DL/prepackage/MNT_COTIER_MORBIHAN_TANDEM_PBMA/file/MNT_COTIER_MORBIHAN_TANDEM_PBMA.7z" 0.000025 1.2 15
 rm -rf tiles/fonds; mkdir -p tiles/fonds
