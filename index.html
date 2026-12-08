@@ -496,7 +496,7 @@ function extremes(sp){
   for (let i = 1; i < v.length - 1; i++) {
     if ((v[i] >= v[i-1] && v[i] > v[i+1]) || (v[i] <= v[i-1] && v[i] < v[i+1])) {
       const a = (v[i-1] + v[i+1] - 2*v[i]) / 2, b = (v[i+1] - v[i-1]) / 2, x = a ? -b / (2*a) : 0;   // sommet de parabole
-      out.push({t: new Date(k[i]).getTime() + x * 3600e3, h: v[i] - b*b/(4*a || 1), pm: v[i] > v[i-1]});
+      out.push({t: new Date(k[i]).getTime() + x * 3600e3, h: v[i] - b*b/(4*a || 1), pm: v[i] > v[i+1]});
     }
   }
   return out;
