@@ -1,6 +1,7 @@
 """Hauteurs d'eau prévues par le Shom (modèle TOLOSA, océanogramme gratuit de data.shom.fr),
 ramenées au zéro des cartes, pour la page Météo nav. Écrit data/niveaux.json."""
-import json, os, urllib.request
+import json, os, urllib.request, math
+from datetime import timedelta
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -21,12 +22,6 @@ def get(url):
 
 def spot(la, lo):
     txt = get(f"https://services.data.shom.fr/oceano/render/text?duration=4&delta-date=0&lon={lo}&lat={la}&utc=0&lang=fr")
-    # au-delà de 4 jours : essai de la suite (le service n'accepte que 4 jours par demande)
-    for dd in (4,):
-        try:
-            txt += "\n" + get(f"https://services.data.shom.fr/oceano/render/text?duration=3&delta-date={dd}&lon={lo}&lat={la}&utc=0&lang=fr")
-        except Exception as e:
-            print("  suite indisponible", dd, e)
     zh = json.loads(get(f"https://services.data.shom.fr/oceano/data/verticalRef?lon={lo}&lat={la}&dstRef=ZH2"))
     h, s = {}, {}
     sources = {}
@@ -47,6 +42,83 @@ def spot(la, lo):
             "surcote": {t: round(v, 2) for t, v in s.items()}}
 
 
+# ---------- Jours 5 à 7 : prévision astronomique calculée à partir des marégraphes Shom (gratuit) ----------
+# Le Shom ne donne gratuitement que 4 jours de prévision. Au-delà, on calcule la marée astronomique (sans effet météo)
+# par analyse harmonique de 6 mois de mesures du marégraphe le plus proche.
+MAREGRAPHES = {"crouesty": 185, "brest": 3}
+ONDES = {  # vitesses angulaires en degrés/heure
+    "M2": 28.9841042, "S2": 30.0, "N2": 28.4397295, "K2": 30.0821373, "2N2": 27.8953548, "MU2": 27.9682084, "NU2": 28.5125831, "L2": 29.5284789,
+    "K1": 15.0410686, "O1": 13.9430356, "P1": 14.9589314, "Q1": 13.3986609, "M4": 57.9682084, "MS4": 58.9841042, "MN4": 57.4238337,
+    "M6": 86.9523127, "2MS6": 87.9682084, "MK3": 44.0251729, "M3": 43.4761563, "M8": 115.9364166, "MSf": 1.0158958}
+
+
+def mesures(ident, jours=180):
+    fin = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    somme, nb = {}, {}
+    for k in range(jours // 15):
+        a, b = fin - timedelta(days=15 * (k + 1)), fin - timedelta(days=15 * k)
+        url = (f"https://services.data.shom.fr/maregraphie/observation/json/{ident}?sources=1"
+               f"&dtStart={a:%Y-%m-%dT%H:%M:%SZ}&dtEnd={b:%Y-%m-%dT%H:%M:%SZ}")
+        try:
+            for d in json.loads(get(url)).get("data", []):
+                if d.get("value") is None: continue
+                t = datetime.strptime(d["timestamp"], "%Y/%m/%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                h = int(t.timestamp() // 3600)
+                somme[h] = somme.get(h, 0) + d["value"]; nb[h] = nb.get(h, 0) + 1
+        except Exception as e:
+            print("  mesures", ident, a.date(), "indisponibles :", e)
+    return {h: somme[h] / nb[h] for h in somme if nb[h] >= 20}
+
+
+def analyse(serie):
+    import numpy as np
+    h = np.array(sorted(serie)); y = np.array([serie[k] for k in h])
+    w = np.radians(list(ONDES.values()))
+    X = np.column_stack([np.ones(len(h))] + [f(wi * h) for wi in w for f in (np.cos, np.sin)])
+    coef, *_ = np.linalg.lstsq(X, y, rcond=None)
+    res = y - X @ coef
+    print(f"  analyse harmonique : {len(h)} heures, écart-type résiduel {res.std():.2f} m")
+    return [float(c) for c in coef]
+
+
+def predicteur(coef):
+    import numpy as np
+    w = np.radians(list(ONDES.values()))
+    def predire(hh):
+        hh = np.array(hh, dtype=float)
+        return coef[0] + sum(coef[1 + 2*i] * np.cos(wi * hh) + coef[2 + 2*i] * np.sin(wi * hh) for i, wi in enumerate(w))
+    return predire
+
+
+def prolonger(id_, d):
+    """Ajoute les jours 5 à 7 au spot d, calés sur la prévision Shom des 4 premiers jours."""
+    if id_ not in MAREGRAPHES or not d["hauteur"]: return
+    # constantes harmoniques recalculées une fois par semaine (évite de retélécharger 6 mois de mesures toutes les 3 h)
+    try: cache = json.load(open("data/harmo.json"))
+    except Exception: cache = {}
+    c = cache.get(id_)
+    if not c or datetime.now(timezone.utc).timestamp() - c["t"] > 7 * 86400:
+        serie = mesures(MAREGRAPHES[id_])
+        if len(serie) < 24 * 60:
+            print("  pas assez de mesures pour", id_); return
+        c = cache[id_] = {"t": datetime.now(timezone.utc).timestamp(), "coef": analyse(serie)}
+        os.makedirs("data", exist_ok=True); json.dump(cache, open("data/harmo.json", "w"))
+    predire = predicteur(c["coef"])
+    cle = lambda hh: datetime.fromtimestamp(hh * 3600, timezone.utc).astimezone(PARIS).strftime("%Y-%m-%dT%H:00")
+    debut = int(datetime.now(timezone.utc).timestamp() // 3600) - 24
+    heures = list(range(debut, debut + 24 * 8))
+    pred = dict(zip(map(cle, heures), predire(heures)))
+    commun = [k for k in d["hauteur"] if k in pred]
+    if len(commun) < 24: return
+    ecart = sum(d["hauteur"][k] - pred[k] for k in commun) / len(commun)
+    dernier = max(d["hauteur"])
+    d["astro"] = []
+    for k, v in pred.items():
+        if k > dernier:
+            d["hauteur"][k] = round(float(v + ecart), 2); d["astro"].append(k)
+    print(f"  {id_} prolongé de {len(d['astro'])} heures (décalage de calage {ecart:+.2f} m)")
+
+
 def main():
     out = {"source": "Shom – océanogramme data.shom.fr (modèle TOLOSA, Shom et Météo-France)",
            "genere": datetime.now(timezone.utc).isoformat(timespec="minutes"), "spots": {}}
@@ -56,6 +128,8 @@ def main():
                 d = spot(la2, lo2)
                 print(id_, la2, lo2, len(d["hauteur"]), "heures")
                 if d["hauteur"]:
+                    try: prolonger(id_, d)
+                    except Exception as e: print("  prolongation impossible :", e)
                     out["spots"][id_] = {"nom": nom, "lat": la2, "lon": lo2, **d}
                     break
             except Exception as e:
