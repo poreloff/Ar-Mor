@@ -1,6 +1,6 @@
 """Colorie un MNT (altitude par rapport aux PBMA) en tranches façon carte marine, avec un haut d'estran local :
 la pleine mer de vives-eaux varie de ~5 m (Bretagne Sud) à ~12 m (Saint-Malo). Traitement par bandes (peu de mémoire).
-Au-delà de 20 m : transparent, le bleu du fond de plan prend le relais (pas de rupture au bord de la zone colorée).
+Terre et au-delà de 20 m : transparents, le bleu du fond de plan prend le relais (pas de rupture au bord de la zone colorée).
 Usage : couleur_fonds.py entree.tif sortie_rgba.tif"""
 import sys
 import numpy as np
@@ -41,8 +41,7 @@ for y0 in range(0, H, 1024):
         for i in range(4): rgba[i][m] = c[i]
     m = (z >= 0) & (z < haut)
     for i, c in enumerate((186, 214, 168, 255)): rgba[i][m] = c
-    m = z >= haut
-    for i, c in enumerate((244, 228, 166, 255)): rgba[i][m] = c
+    # terre : transparente (le plan OpenStreetMap la montre déjà ; évite les rectangles jaunes aux bords des MNT)
     rgba[3][vide] = 0
     for i in range(4): o.GetRasterBand(i + 1).WriteArray(rgba[i], 0, y0)
 o = None
