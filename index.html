@@ -179,7 +179,7 @@ const shomTile = (layer, zmax = 15, opts = {}) => L.tileLayer(
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenStreetMap'});
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
 // plus basses mers astronomiques (≈ basse mer coef. 120). Jaune = terre, vert = estran, bleus puis blanc = profond.
-const prof = L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:15, maxZoom:18, attribution:'Fonds © Shom (MNT TANDEM, réf. PBMA)'});
+const prof = L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:15, maxZoom:18, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'});
 const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS', 17); bali.options.minZoom = 12; // illisible en vue large
 const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenSeaMap'});
@@ -620,21 +620,33 @@ function roseSVG(grand){
 }
 
 // ---------- Sondes : profondeur sous les plus basses mers (≈ basse mer coef. 120) ----------
-let S = null, Sv = null;
+let GS = null;                    // grilles de sondes (de la plus fine à la plus grossière), chargées à la demande
 async function chargerSondes(){
-  if (S) return;
-  try {
-    const [m, b] = await Promise.all([fetch('data/sondes.json').then(r => r.json()), fetch('data/sondes.bin').then(r => r.arrayBuffer())]);
-    S = m; Sv = new Int16Array(b);
-  } catch(e) {}
+  if (!GS) { try { const j = await (await fetch('data/sondes.json', {cache:'no-cache'})).json(); GS = Array.isArray(j) ? j : [{...j, fichier:'sondes.bin'}]; } catch(e) { GS = []; } }
+  const b = map.getBounds(), att = [];
+  for (const g of GS) {
+    if (g.v || g.charge) continue;
+    const gb = L.latLngBounds([g.nord - g.pas_lat * g.lignes, g.ouest], [g.nord, g.ouest + g.pas_lon * g.colonnes]);
+    if (!gb.intersects(b)) continue;
+    g.charge = fetch('data/' + g.fichier).then(r => r.arrayBuffer()).then(x => { g.v = new Int16Array(x); }).catch(() => { g.charge = null; });
+    att.push(g.charge);
+  }
+  await Promise.all(att);
 }
-// Altitude du fond en mètres / PBMA (négatif = sous l'eau), ou null
+// Pleine mer de vives-eaux locale (m / zéro des cartes, approchée) : haut de l'estran, de ~5 m en Bretagne Sud à ~12 m à Saint-Malo
+const PMVE = [[48.64,-2.03,12.2],[48.65,-2.82,11.1],[48.79,-3.05,10.5],[48.82,-3.45,9.4],[48.72,-3.97,8.8],[48.60,-4.56,7.6],[48.38,-4.50,7.4],[48.36,-4.78,6.8],
+  [48.10,-4.33,7.0],[48.02,-4.54,5.6],[47.87,-3.91,5.1],[47.73,-3.36,5.3],[47.54,-2.91,5.2],[47.64,-2.76,4.2],[47.30,-2.52,5.4],[49.20,-2.10,11.5],[49.00,-4.50,7.5],[47.00,-3.00,5.0]];
+function pmveA(lat, lon){ let s = 0, w = 0; for (const [a, b, v] of PMVE) { const d = Math.hypot(a - lat, (b - lon) * .68) + 1e-3, k = 1 / d ** 3; s += v * k; w += k; } return s / w; }
+// Altitude du fond en mètres / PBMA (négatif = sous l'eau), ou null — grille la plus fine disponible
 function fond(lat, lon){
-  if (!S) return null;
-  const c = Math.floor((lon - S.ouest) / S.pas_lon), l = Math.floor((S.nord - lat) / S.pas_lat);
-  if (c < 0 || l < 0 || c >= S.colonnes || l >= S.lignes) return null;
-  const v = Sv[l * S.colonnes + c];
-  return v === -32768 ? null : v / 10;
+  for (const g of GS || []) {
+    if (!g.v) continue;
+    const c = Math.floor((lon - g.ouest) / g.pas_lon), l = Math.floor((g.nord - lat) / g.pas_lat);
+    if (c < 0 || l < 0 || c >= g.colonnes || l >= g.lignes) continue;
+    const v = g.v[l * g.colonnes + c];
+    if (v !== -32768) return v / 10;
+  }
+  return null;
 }
 const txtSonde = z => { const p = Math.abs(z), e = Math.floor(p), d = Math.round((p - e) * 10) % 10;
   return z > 0 ? `<u>${e}<sub>${d}</sub></u>` : `${e}<sub>${d}</sub>`; };   // souligné = découvre (comme sur les cartes)
@@ -711,28 +723,35 @@ function dessinerNoms(){
 }
 function dessinerSondes(){
   calqueSondes.clearLayers();
-  if (!S || !map.hasLayer(calqueSondes) || map.getZoom() < 13) return;
-  const b = map.getBounds(), z = map.getZoom();
-  const pxCase = map.latLngToContainerPoint([b.getNorth(), b.getWest() + S.pas_lon]).x - map.latLngToContainerPoint([b.getNorth(), b.getWest()]).x;
-  const pas = Math.max(1, Math.ceil(62 / Math.max(pxCase, 1)));
-  const c0 = Math.max(0, Math.floor((b.getWest() - S.ouest) / S.pas_lon)), c1 = Math.min(S.colonnes - 1, Math.floor((b.getEast() - S.ouest) / S.pas_lon));
-  const l0 = Math.max(0, Math.floor((S.nord - b.getNorth()) / S.pas_lat)), l1 = Math.min(S.lignes - 1, Math.floor((S.nord - b.getSouth()) / S.pas_lat));
+  if (!GS || !map.hasLayer(calqueSondes) || map.getZoom() < 13) return;
+  const b = map.getBounds();
   let n = 0;
-  for (let l = l0 - l0 % pas; l <= l1 && n < 400; l += pas) for (let c = c0 - c0 % pas; c <= c1 && n < 400; c += pas) {
-    let best = null, bl = 0, bc = 0;                       // le moins profond du bloc
-    for (let i = l; i < Math.min(l + pas, S.lignes); i++) for (let j = c; j < Math.min(c + pas, S.colonnes); j++) {
-      const v = Sv[i * S.colonnes + j]; if (v === -32768) continue;
-      if (best === null || v > best) { best = v; bl = i; bc = j; }
+  GS.forEach((S, gi) => {
+    if (!S.v) return; const Sv = S.v;
+    const pxCase = map.latLngToContainerPoint([b.getNorth(), b.getWest() + S.pas_lon]).x - map.latLngToContainerPoint([b.getNorth(), b.getWest()]).x;
+    const pas = Math.max(1, Math.ceil(62 / Math.max(pxCase, 1)));
+    const c0 = Math.max(0, Math.floor((b.getWest() - S.ouest) / S.pas_lon)), c1 = Math.min(S.colonnes - 1, Math.floor((b.getEast() - S.ouest) / S.pas_lon));
+    const l0 = Math.max(0, Math.floor((S.nord - b.getNorth()) / S.pas_lat)), l1 = Math.min(S.lignes - 1, Math.floor((S.nord - b.getSouth()) / S.pas_lat));
+    for (let l = l0 - l0 % pas; l <= l1 && n < 400; l += pas) for (let c = c0 - c0 % pas; c <= c1 && n < 400; c += pas) {
+      let best = null, bl = 0, bc = 0;                       // le moins profond du bloc
+      for (let i = l; i < Math.min(l + pas, S.lignes); i++) for (let j = c; j < Math.min(c + pas, S.colonnes); j++) {
+        const v = Sv[i * S.colonnes + j]; if (v === -32768) continue;
+        if (best === null || v > best) { best = v; bl = i; bc = j; }
+      }
+      if (best === null) continue;
+      const p = [S.nord - (bl + 0.5) * S.pas_lat, S.ouest + (bc + 0.5) * S.pas_lon];
+      if (best / 10 > pmveA(p[0], p[1])) continue;            // terre : pas de sonde
+      // une grille plus fine couvre ce point : c'est elle qui donne la sonde
+      if (GS.slice(0, gi).some(g => g.v && p[1] >= g.ouest && p[1] < g.ouest + g.pas_lon * g.colonnes && p[0] <= g.nord && p[0] > g.nord - g.pas_lat * g.lignes && g.v[Math.floor((g.nord - p[0]) / g.pas_lat) * g.colonnes + Math.floor((p[1] - g.ouest) / g.pas_lon)] !== -32768)) continue;
+      const q = map.latLngToContainerPoint(p); if (chevauche([q.x - 14, q.y - 9, q.x + 14, q.y + 9])) continue;   // pas sur un nom
+      calqueSondes.addLayer(L.marker(p, {interactive:false, icon:L.divIcon({className:'', html:`<span class="sonde">${txtSonde(best/10)}</span>`, iconSize:null, iconAnchor:[0,0]})}));
+      n++;
     }
-    if (best === null || best > 53) continue;              // terre (au-dessus de l'estran) : pas de sonde
-    const p = [S.nord - (bl + 0.5) * S.pas_lat, S.ouest + (bc + 0.5) * S.pas_lon];
-    const q = map.latLngToContainerPoint(p); if (chevauche([q.x - 14, q.y - 9, q.x + 14, q.y + 9])) continue;   // pas sur un nom
-    calqueSondes.addLayer(L.marker(p, {interactive:false, icon:L.divIcon({className:'', html:`<span class="sonde">${txtSonde(best/10)}</span>`, iconSize:null, iconAnchor:[0,0]})}));
-    n++;
-  }
+  });
 }
 var textes = () => { dessinerNoms(); dessinerSondes(); majZoneMouil(); };
 map.on('zoomend moveend overlayadd overlayremove', textes);
+map.on('moveend', () => chargerSondes().then(() => { dessinerSondes(); if (typeof dessinerCourants === 'function') dessinerCourants(); }));
 Promise.all([chargerSondes(), chargerGeo()]).then(textes);
 
 // Toucher la carte : profondeur à cet endroit + hauteur d'eau prévue
@@ -802,7 +821,7 @@ map.on('click', async e => {
   const z = fond(e.latlng.lat, e.latlng.lng), eau = eauPres(temps[idx]);
   let html;
   if (z === null) html = 'Pas de donnée de fond ici (hors zone Morbihan).';
-  else if (z > 5.3) html = 'À terre.';
+  else if (z > pmveA(e.latlng.lat, e.latlng.lng)) html = 'À terre.';
   else {
     const p = -z, h = new Date(temps[idx]).getHours();
     const ligne = (l, v, cls='') => `<tr class="${cls}"><td>${l}</td><td>${v}</td></tr>`;

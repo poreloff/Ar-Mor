@@ -7,6 +7,9 @@ on:
       - scripts/fonds.sh
       - scripts/fonds_couleurs.py
       - scripts/lisser.py
+      - scripts/couleur_fonds.py
+      - scripts/fusion_tuiles.py
+      - scripts/sondes.py
       - .github/workflows/fonds.yml
 
 permissions:
@@ -15,19 +18,19 @@ permissions:
 jobs:
   tuiles:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - name: Outils
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-gdal python3-scipy python3-numpy p7zip-full > /dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-gdal python3-scipy python3-numpy python3-pil p7zip-full > /dev/null
       - name: Fabriquer les tuiles
         run: bash scripts/fonds.sh
       - name: Enregistrer
         run: |
           git config user.name "fonds-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add tiles/fonds
+          git add -A tiles/fonds data/sondes*
           git diff --cached --quiet && exit 0
-          git commit -q -m "Tuiles fonds marins (MNT Shom Morbihan, PBMA)"
+          git commit -q -m "Tuiles fonds marins Bretagne (MNT Shom, PBMA)"
           for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 10; done
           exit 1

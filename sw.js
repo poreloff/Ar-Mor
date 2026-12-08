@@ -1,6 +1,6 @@
 // Ar Mor – fonctionnement hors ligne
 // Page et données : réseau d'abord, sinon la dernière version gardée. Tuiles de fond : gardées après le premier affichage.
-const VERSION = 'ar-mor-32';
+const VERSION = 'ar-mor-33';
 const STATIQUE = 'ar-mor-statique';   // tuiles de fond et atlas : gardés d'une version à l'autre
 const BASE = ['./', 'index.html', 'manifest.json', 'icone-192.png', 'icone-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });
@@ -10,7 +10,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const memeSite = url.origin === location.origin;
-  const tuile = memeSite && (url.pathname.includes('/tiles/') || url.pathname.includes('/data/atlas/') && url.pathname.endsWith('.bin'));
+  const tuile = memeSite && (url.pathname.includes('/tiles/') || url.pathname.endsWith('.bin'));
   const meteo = /open-meteo\.com$/.test(url.hostname);
   if (tuile) {
     e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => { if (res.ok) { const c = res.clone(); caches.open(STATIQUE).then(x => x.put(req, c)); } return res; })));
