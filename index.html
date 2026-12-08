@@ -33,7 +33,10 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .timebox{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);color:#fff;border-radius:16px;padding:10px 14px 12px;box-shadow:0 6px 20px #0005}
 .timebox .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #tlabel{font-weight:700;font-size:16px}
-.frise{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x proximity;margin-top:8px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.jours{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}.jours::-webkit-scrollbar{display:none}
+.jours button{flex:1 0 auto;min-height:36px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.06);color:#e2e8f0;font:700 13px Inter,system-ui;padding:0 10px;cursor:pointer;text-transform:capitalize}
+.jours button.on{background:rgba(56,189,248,.25);border-color:var(--acc);color:#fff}
+.frise{display:flex;gap:4px;overflow-x:auto;margin-top:8px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .frise::-webkit-scrollbar{display:none}
 .frise .j{flex:none;align-self:stretch;display:flex;align-items:center;padding:0 6px 0 10px;font:800 12px Inter,system-ui;color:var(--acc);text-transform:capitalize;border-left:1px solid var(--line);white-space:nowrap}
 .frise .j:first-child{border-left:0;padding-left:0}
@@ -136,6 +139,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   <div class="info leg" id="leg" hidden></div>
   <div class="timebox">
     <div class="row"><span id="tlabel">…</span><button class="maint" id="btnNow">Maintenant</button><span class="pal mini"><i style="background:var(--calm)"></i><i style="background:var(--ok)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i></span><span id="etat" style="font-size:12px;opacity:.8"></span><button class="aide" id="btnLeg" aria-label="Légende">?</button></div>
+    <div class="jours" id="jours"></div>
     <div class="frise" id="frise" role="listbox" aria-label="Heure de la prévision"></div>
   </div>
 </div>
@@ -332,25 +336,41 @@ async function charger(){
 
 // Frise horaire : un bouton par heure, groupés par jour, défilement horizontal
 let iNow = 0;
+let sigFrise = '';
 function preparerSlider(){
   const k = nowKey();
   iNow = Math.max(0, temps.findIndex(t => t >= k));
   if (!temps[idx] || idx === 0) idx = iNow;
-  let html = '', jPrec = '';
+  // ne reconstruit pas le bandeau (ni ne le recentre) si rien n'a changé : sinon il « saute » sous le doigt
+  const sig = temps[0] + temps.length + iNow;
+  if (sig === sigFrise) return majFrise(false);
+  sigFrise = sig;
+  let html = '', jPrec = '', jh = '';
   temps.forEach((t, i) => {
     if (i < iNow) return;                       // pas d'heures passées
     const j = t.slice(0,10), h = +t.slice(11,13);
-    if (j !== jPrec) { jPrec = j; const d = new Date(j+'T12:00'); html += `<span class="j">${jours[d.getDay()]} ${d.getDate()}</span>`; }
+    if (j !== jPrec) { jPrec = j; const d = new Date(j+'T12:00'), nom = i === iNow ? "auj." : `${jours[d.getDay()]} ${d.getDate()}`;
+      html += `<span class="j">${jours[d.getDay()]} ${d.getDate()}</span>`; jh += `<button data-j="${j}">${nom}</button>`; }
     html += `<button data-i="${i}" class="${h < 7 || h > 20 ? 'nuit' : ''}${i === iNow ? ' mnt' : ''}">${h}h</button>`;
   });
-  $('frise').innerHTML = html;
+  $('frise').innerHTML = html; $('jours').innerHTML = jh;
   majFrise(true);
 }
 function majFrise(centrer){
   $('frise').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.i === idx));
-  const b = $('frise').querySelector('button.on');
-  if (b && centrer) b.scrollIntoView({inline:'center', block:'nearest', behavior:'smooth'});
+  $('jours').querySelectorAll('button').forEach(b => b.classList.toggle('on', temps[idx] && temps[idx].startsWith(b.dataset.j)));
+  const b = $('frise').querySelector('button.on'), fr = $('frise');
+  if (b && centrer) fr.scrollTo({left: b.offsetLeft - fr.offsetLeft - fr.clientWidth / 2 + b.offsetWidth / 2, behavior:'smooth'});
 }
+// Jour : saute à la même heure ce jour-là (ou la plus proche disponible)
+$('jours').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const h = temps[idx] ? temps[idx].slice(11) : '12:00';
+  let i = temps.indexOf(b.dataset.j + 'T' + h);
+  if (i < iNow) i = temps.findIndex((t, k) => k >= iNow && t.startsWith(b.dataset.j));
+  if (i < 0) return;
+  idx = i; majFrise(true); dessiner();
+});
 
 // ---------- Affichage ----------
 function dessiner(){
