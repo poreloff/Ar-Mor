@@ -767,13 +767,16 @@ map.on('click', async e => {
 
 // ---------- Vent animé (façon Windy) et courants façon atlas Shom ----------
 let champ = null;                                   // grille de vent dense sur la vue
+// Rechargée seulement si la vue sort de la grille ou si on a beaucoup zoomé (économise les appels Open-Meteo)
 async function chargerChampVent(){
-  const b = map.getBounds().pad(0.25), NX = 10, NY = 12, la = [], lo = [];
+  const vb = map.getBounds();
+  if (champ && L.latLngBounds([champ.s, champ.w], [champ.n, champ.e]).contains(vb) && (champ.n - champ.s) < 5 * (vb.getNorth() - vb.getSouth()) && champ.temps.includes(temps[idx])) return champs();
+  const b = vb.pad(0.6), NX = 10, NY = 12, la = [], lo = [];
   for (let r = 0; r < NY; r++) for (let c = 0; c < NX; c++) { la.push((b.getSouth() + (b.getNorth() - b.getSouth()) * r / (NY - 1)).toFixed(3)); lo.push((b.getWest() + (b.getEast() - b.getWest()) * c / (NX - 1)).toFixed(3)); }
   const u = `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&timezone=Europe%2FParis&forecast_days=4`;
   try { let j; try { j = await getJSON(u + '&models=meteofrance_seamless'); } catch(e) { j = await getJSON(u); }
     champ = {s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast(), NX, NY, pts:j.map(x => x.hourly), temps:j[0].hourly.time};
-  } catch(e) { champ = null; }
+  } catch(e) { /* en cas d'échec (quota, réseau) on garde la grille précédente */ }
   champs();
 }
 // vent (u vers l'est, v vers le nord, en nœuds) par interpolation bilinéaire
