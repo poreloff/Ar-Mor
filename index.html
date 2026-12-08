@@ -346,7 +346,7 @@ async function charger(){
   champ = {s:zone.s, n:zone.n, w:zone.w, e:zone.e, NX:zone.NX, NY:zone.NY, pts:zone.vent.map(x => x.hourly), temps};
   preparerSlider(); dessiner();
   await chargerNiveaux(); await chargerMaregraphe(); dessiner();
-  if (actifs.has('cour')) { await chargerMarc(); dessiner(); }
+  if (actifs.has('cour')) { await chargerMarc(); await chargerAtlas(); dessiner(); }
 }
 
 // Frise horaire : un bouton par heure, groupés par jour, défilement horizontal
@@ -452,7 +452,7 @@ function dessiner(){
   const lignes = [];
   const blanc = '#e2e8f0';
   if (actifs.has('vent')) lignes.push(`<div><span class="tag">${ICO.vent(0, blanc)}Vent</span>les traînées suivent le vent (couleur = force) · pastilles : moyen et rafales en kn · seuils ${SEUILS.vent[0]} / ${SEUILS.vent[1]}</div>`);
-  if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>flèches façon atlas : épaisseur et longueur = vitesse ; touche une flèche pour sa valeur · Ifremer 250 m · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
+  if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>flèches façon atlas : épaisseur et longueur = vitesse ; touche une flèche pour sa valeur · Ifremer 250 m les 2 premiers jours en Bretagne Sud, atlas Shom ailleurs et au-delà · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
   if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la petite flèche indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
@@ -532,7 +532,7 @@ $('modes').addEventListener('click', e => {
   b.classList.toggle('on', actifs.has(m));
   try { localStorage.setItem('couches', JSON.stringify([...actifs])); } catch(e){}
   dessiner();
-  if (m === 'cour' && actifs.has('cour')) chargerMarc().then(dessiner);
+  if (m === 'cour' && actifs.has('cour')) Promise.all([chargerMarc(), chargerAtlas()]).then(dessiner);
 });
 $('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; majFrise(true); dessiner(); });
 $('btnNow').onclick = () => { idx = iNow; majFrise(true); dessiner(); };
@@ -794,7 +794,7 @@ map.on('click', async e => {
   // toucher une flèche de courant : sa vitesse et sa direction
   const cp = e.containerPoint, fl = flechesCour.reduce((a, b) => { const d = Math.hypot(b.x - cp.x, b.y - cp.y); return d < 24 && (!a || d < a.d) ? {...b, d} : a; }, null);
   if (fl) { L.popup({className:'pop', closeButton:false, offset:[0,-6]}).setLatLng(map.containerPointToLatLng([fl.x, fl.y]))
-      .setContent(`<div class="det"><div>${ICO.cour(fl.dir, couleur(fl.sp, SEUILS.cour))}<b>${f(fl.sp,1)} nd</b> vers ${card(fl.dir)} (${Math.round(fl.dir)}°)</div><small>Courant Ifremer (modèle MARS2D, maille 250 m) à ${new Date(temps[idx]).getHours()}h</small></div>`).openOn(map); return; }
+      .setContent(`<div class="det"><div>${ICO.cour(fl.dir, couleur(fl.sp, SEUILS.cour))}<b>${f(fl.sp,1)} nd</b> vers ${card(fl.dir)} (${Math.round(fl.dir)}°)</div><small>${fl.src} · ${new Date(temps[idx]).getHours()}h</small></div>`).openOn(map); return; }
   await chargerSondes();
   const z = fond(e.latlng.lat, e.latlng.lng), eau = eauPres(temps[idx]);
   let html;
@@ -892,26 +892,67 @@ map.on('movestart zoomstart', () => { cancelAnimationFrame(anim); anim = null; i
 map.on('zoomstart', () => cvCour.getContext('2d').clearRect(0, 0, 1e4, 1e4));
 // --- courants façon atlas : flèches pleines, épaisseur et longueur selon la vitesse
 let flechesCour = [];
+// ---------- Atlas de courants de marée Shom : courant selon l'heure par rapport à la PM du port de référence et le coefficient ----------
+let ATLAS = null; const atlasBin = {}, atlasEnCours = {};
+async function chargerAtlas(){ if (ATLAS) return; try { ATLAS = (await (await fetch('data/atlas/index.json', {cache:'no-cache'})).json()).zones; } catch(e){} }
+function assurerAtlas(){
+  if (!ATLAS) return; const b = map.getBounds();
+  for (const z of ATLAS) {
+    if (atlasBin[z.fichier] || atlasEnCours[z.fichier]) continue;
+    const zb = L.latLngBounds([z.lat0, z.lon0], [z.lat0 + z.dlat * (z.ny - 1), z.lon0 + z.dlon * (z.nx - 1)]);
+    if (!zb.intersects(b)) continue;
+    atlasEnCours[z.fichier] = fetch('data/atlas/' + z.fichier).then(r => r.arrayBuffer()).then(x => { atlasBin[z.fichier] = new Int8Array(x); dessinerCourants(); }).catch(() => { delete atlasEnCours[z.fichier]; });
+  }
+}
+function phaseAtlas(ref, t){
+  const sp = niv && niv.spots[ref]; if (!sp) return null;
+  const pms = extremes(sp).filter(e => e.pm); if (!pms.length) return null;
+  const p = pms.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), h = (t - p.t) / 3600e3;
+  if (Math.abs(h) > 7) return null;
+  return {h: Math.max(-6, Math.min(6, h)), c: coefAutour(t) ?? 70};
+}
+// [u vers l'est, v vers le nord] en nœuds, ou null (terre / hors atlas)
+function courantAtlas(lat, lon, t, phases){
+  for (const z of ATLAS || []) {
+    const bin = atlasBin[z.fichier]; if (!bin) continue;
+    const y = Math.round((lat - z.lat0) / z.dlat), x = Math.round((lon - z.lon0) / z.dlon);
+    if (y < 0 || x < 0 || y >= z.ny || x >= z.nx) continue;
+    const ph = phases[z.ref] !== undefined ? phases[z.ref] : (phases[z.ref] = phaseAtlas(z.ref, t)); if (!ph) continue;
+    const hh = ph.h + 6, i0 = Math.min(z.heures - 2, Math.floor(hh)), fh = hh - i0, w = (ph.c - z.coef[0]) / (z.coef[1] - z.coef[0]);
+    const val = (ci, ti, cp) => bin[(((ci * z.heures + ti) * 2 + cp) * z.ny + y) * z.nx + x];
+    if (val(0, i0, 0) === -128) { if (z.res >= 1000) continue; return null; }   // terre dans une zone fine : pas de flèche
+    const comp = cp => { let s = 0; for (const [ci, wc] of [[0, 1 - w], [1, w]]) for (const [ti, wt] of [[i0, 1 - fh], [i0 + 1, fh]]) s += val(ci, ti, cp) * wc * wt; return s * z.echelle * 1.94384; };
+    return [comp(0), comp(1), z.res];
+  }
+  return null;
+}
 function dessinerCourants(){
   const ctx = caler(cvCour); flechesCour = [];
-  if (!actifs.has('cour') || !marc || !temps.length) return;
-  const t = temps[idx], j = marc.idx[t]; if (j == null) return;
+  if (!actifs.has('cour') || !temps.length) return;
+  assurerAtlas();
+  const t = temps[idx], tms = new Date(t).getTime(), j = marc ? marc.idx[t] : null, phases = {};
   const T = map.getSize(), pasPx = 68, eau = eauPres(t), hEau = eau ? eau.h : 2;
-  const pts = []; marc.pts.forEach(([a, b], i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v != null && d != null) pts.push([a, b, v * Math.sin(d * Math.PI / 180), v * Math.cos(d * Math.PI / 180)]); });
+  const pts = []; if (j != null) marc.pts.forEach(([a, b], i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v != null && d != null) pts.push([a, b, v * Math.sin(d * Math.PI / 180), v * Math.cos(d * Math.PI / 180)]); });
   const R = 0.045;
   for (let y = 70 + pasPx / 2; y < T.y - 60; y += pasPx) for (let x = pasPx / 2; x < T.x; x += pasPx) {
     const ll = map.containerPointToLatLng([x, y]);
     const z = fond(ll.lat, ll.lng); if (z != null && z > hEau - 0.3) continue;          // à terre ou à sec
-    let su = 0, sv = 0, sw = 0, dmin = 9;
-    for (const [a, b, u, v] of pts) { const dd = Math.hypot(a - ll.lat, (b - ll.lng) * .68); if (dd < R) { const w = 1 / (dd * dd + 1e-6); su += u * w; sv += v * w; sw += w; } dmin = Math.min(dmin, dd); }
-    if (!sw || (z == null && dmin > 0.025)) continue;
-    const u = su / sw, v = sv / sw, sp = Math.hypot(u, v); if (sp < 0.05) continue;
+    let u = null, v = null, src = '';
+    if (pts.length && dansMarc([ll.lat, ll.lng])) {                                  // Ifremer (prévision avec météo) quand il est disponible
+      let su = 0, sv = 0, sw = 0, dmin = 9;
+      for (const [a, b, uu, vv] of pts) { const dd = Math.hypot(a - ll.lat, (b - ll.lng) * .68); if (dd < R) { const w = 1 / (dd * dd + 1e-6); su += uu * w; sv += vv * w; sw += w; } dmin = Math.min(dmin, dd); }
+      if (sw && !(z == null && dmin > 0.025)) { u = su / sw; v = sv / sw; src = 'Ifremer (prévision MARS2D, maille 250 m, avec effet de la météo)'; }
+    }
+    if (u == null) { const a = courantAtlas(ll.lat, ll.lng, tms, phases);
+      if (a) { u = a[0]; v = a[1]; src = `Atlas Shom (marée seule, maille ${a[2] >= 1000 ? a[2] / 1000 + ' km' : a[2] + ' m'})`; } }
+    if (u == null) continue;
+    const sp = Math.hypot(u, v); if (sp < 0.05) continue;
     const ang = Math.atan2(u, v), k = Math.min(sp, 3), L = 12 + 11 * k, e = 1.5 + 2.2 * k;
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
     ctx.beginPath(); ctx.moveTo(-e/2, L/2); ctx.lineTo(-e/2, -L/2 + e*1.6); ctx.lineTo(-e*1.6, -L/2 + e*1.6); ctx.lineTo(0, -L/2 - e*.4); ctx.lineTo(e*1.6, -L/2 + e*1.6); ctx.lineTo(e/2, -L/2 + e*1.6); ctx.lineTo(e/2, L/2); ctx.closePath();
     ctx.fillStyle = sp >= SEUILS.cour[1] ? '#b91c1c' : sp >= SEUILS.cour[0] ? '#c2410c' : '#1d6fd8'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
     ctx.globalAlpha = .9; ctx.stroke(); ctx.fill(); ctx.restore();
-    flechesCour.push({x, y, sp, dir:(ang * 180 / Math.PI + 360) % 360});
+    flechesCour.push({x, y, sp, dir:(ang * 180 / Math.PI + 360) % 360, src});
   }
   ctx.globalAlpha = 1;
 }
