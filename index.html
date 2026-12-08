@@ -455,7 +455,7 @@ map.on('click', async e => {
       html += `<div>Hauteur d'eau prévue à ${new Date(temps[idx]).getHours()}h : <b>${f(eau.h,1)} m</b></div>
         <div>Eau sous la surface : <b>${dispo > 0 ? '≈ ' + f(dispo,1) + ' m' : 'à sec'}</b> <small>(sans retirer ton tirant d'eau)</small></div>`;
     }
-    html += `<small>Fond le moins profond dans un carré d'environ 120 × 180 m. Données Shom, non destinées à la navigation.</small>`;
+    html += `<small>Fond le moins profond dans un carré d’environ 60 × 90 m. Données Shom, non destinées à la navigation.</small>`;
   }
   L.popup({className:'pop', closeButton:false}).setLatLng(e.latlng).setContent(`<div class="det">${html}</div>`).openOn(map);
 });

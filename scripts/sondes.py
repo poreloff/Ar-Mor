@@ -1,5 +1,5 @@
 """Grille de « sondes » pour Ar Mor, tirée du MNT Shom du Morbihan (20 m, référence PBMA ≈ basse mer coef. 120).
-Chaque case de 8×8 mailles (≈ 120 × 180 m) garde le point le MOINS profond (prudent).
+Chaque case de 4×4 mailles (≈ 60 × 90 m) garde le point le MOINS profond (prudent).
 Sortie : data/sondes.bin (Int16, décimètres, altitude par rapport aux PBMA, négatif = sous l'eau ; -32768 = vide)
          data/sondes.json (emprise et dimensions)."""
 import json, sys
@@ -19,7 +19,7 @@ gt = ds.GetGeoTransform()
 x, y = int((-3.15 - gt[0]) / gt[1]), int((47.40 - gt[3]) / gt[5])
 if z[y, x] > 0:
     z = -z
-K = 8
+K = 4
 H, W = (z.shape[0] // K) * K, (z.shape[1] // K) * K
 blocs = z[:H, :W].reshape(H // K, K, W // K, K)
 with np.errstate(all="ignore"):
