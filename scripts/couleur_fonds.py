@@ -30,6 +30,8 @@ for y0 in range(0, H, 1024):
     h = min(1024, H - y0)
     z = b.ReadAsArray(0, y0, W, h).astype("float32")
     vide = ~np.isfinite(z) | (np.abs(z) > 1e5)
+    if ds.RasterCount >= 2:                       # masque lissé (voir lisser.py)
+        mk = ds.GetRasterBand(2).ReadAsArray(0, y0, W, h); vide |= ~(mk >= 0.5)
     if nd is not None: vide |= np.isclose(z, nd)
     z *= signe
     lat = gt[3] + (y0 + h / 2) * gt[5]
