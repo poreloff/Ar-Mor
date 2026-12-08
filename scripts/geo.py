@@ -114,10 +114,50 @@ def zmel():
     return zones
 
 
+CATACH = {"1": "Mouillage", "2": "Mouillage en eau profonde", "3": "Mouillage pétroliers", "4": "Mouillage explosifs", "5": "Mouillage de quarantaine",
+          "6": "Mouillage hydravions", "7": "Mouillage petites unités", "8": "Mouillage sur bouées", "9": "Mouillage 24 h maximum", "10": "Mouillage temporaire"}
+RESTRN = {"1": "mouillage interdit", "2": "mouillage réglementé", "3": "pêche interdite", "4": "pêche réglementée", "5": "chalutage interdit",
+          "7": "entrée interdite", "8": "entrée réglementée", "13": "sans sillage", "14": "zone à éviter", "27": "vitesse limitée"}
+
+
+def shom():
+    """Zones de mouillage et zones réglementées de la base Shom « Réglementation – Navigation » (Licence Ouverte 2.0)"""
+    la0, lo0, la1, lo1 = BB.split(",")
+    def wfs(t):
+        u = ("https://services.data.shom.fr/INSPIRE/wfs?service=WFS&version=2.0.0&request=GetFeature&outputFormat=application/json&srsName=EPSG:4326"
+             f"&typeNames=REGLEMENTATION_NAVIGATION_BDD_WFS:{t}&bbox={la0},{lo0},{la1},{lo1},urn:ogc:def:crs:EPSG::4326")
+        with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=200) as r:
+            return json.loads(r.read().decode())["features"]
+    def anneaux(g):   # GeoJSON en EPSG:4326 -> [[lat, lon], ...] (axe lon/lat ou lat/lon selon le serveur)
+        if g["type"] == "Point": return [[g["coordinates"]]]
+        polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+        return [p[0] for p in polys]
+    def latlon(c):
+        a, b = c[0], c[1]
+        return [round(a, 5), round(b, 5)] if a > 40 else [round(b, 5), round(a, 5)]
+    out = {"mouillages": [], "regles": []}
+    for t in ("achare_polygon", "achare_point"):
+        for f in wfs(t):
+            p = f["properties"]; cat = (p.get("catach") or "").split(",")[0]
+            for ring in anneaux(f["geometry"]):
+                out["mouillages"].append({"c": cat, "n": CATACH.get(cat, "Zone de mouillage"), "i": p.get("ninfom") or "", "r": p.get("restrn") or "",
+                                          "g": [latlon(c) for c in ring]})
+    for f in wfs("resare_polygon"):
+        p = f["properties"]; r = [x for x in (p.get("restrn") or "").split(",") if x]
+        if not r: continue
+        for ring in anneaux(f["geometry"]):
+            out["regles"].append({"r": r, "t": ", ".join(RESTRN[x] for x in r if x in RESTRN), "i": p.get("ninfom") or "", "n": p.get("nobjnm") or p.get("objnam") or "",
+                                  "g": [latlon(c) for c in ring]})
+    print(len(out["mouillages"]), "zones de mouillage Shom ;", len(out["regles"]), "zones réglementées Shom")
+    return out
+
+
 def main():
     out = {"sources": {"noms_mouillages": "© OpenStreetMap / OpenSeaMap (ODbL)", "zmel": "DDTM du Morbihan – ZMEL autorisées (Licence Ouverte 2.0)"}}
     out["lieux"] = lieux()
-    out["mouillages"], out["interdits"] = zones_osm()
+    out["osm_mouillages"], out["osm_interdits"] = zones_osm()
+    out["shom"] = shom()
+    out["sources"]["shom"] = "Shom – Réglementation Navigation (Licence Ouverte 2.0)"
     try: out["zmel"] = zmel()
     except Exception as e: print("ZMEL indisponible :", e); out["zmel"] = []
     os.makedirs("data", exist_ok=True)
