@@ -6,6 +6,7 @@ on:
     paths:
       - scripts/fonds.sh
       - scripts/fonds_couleurs.py
+      - scripts/lisser.py
       - .github/workflows/fonds.yml
 
 permissions:
@@ -18,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Outils
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-gdal p7zip-full > /dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-gdal python3-scipy python3-numpy p7zip-full > /dev/null
       - name: Fabriquer les tuiles
         run: bash scripts/fonds.sh
       - name: Enregistrer

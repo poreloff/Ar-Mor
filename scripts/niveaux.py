@@ -8,7 +8,7 @@ PARIS = ZoneInfo("Europe/Paris")
 ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Ar-Mor)"}
 SPOTS = [  # identifiant, nom, latitude, longitude
     ("crouesty", "Port du Crouesty", 47.540, -2.905),
-    ("loire", "Saint-Nazaire", 47.270, -2.200),
+    ("brest", "Brest (pour le coefficient)", 48.355, -4.560),
 ]
 
 

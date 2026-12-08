@@ -71,6 +71,14 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .eaudet{background:#eef6fb;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.45}.eaudet small{color:#5a6b7d}
 #panel .note{font-size:12px;color:#5a6b7d;margin:6px 0 0}
 /* Calques : au-dessus des barres et dans le même style */
+.grp button{padding:8px 11px}.grp button svg{width:20px;height:20px}
+.cadran{width:66px;height:66px;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;cursor:pointer;display:grid;place-items:center}
+.cadran svg{width:62px;height:62px;overflow:visible}
+#grandeRose{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;align-content:center;gap:10px}
+#grandeRose[hidden]{display:none}
+#grandeRose .fond{position:absolute;inset:0;background:#0b1626cc;backdrop-filter:blur(4px)}
+#roseBig{position:relative;width:min(94vw,94vh,520px);aspect-ratio:1}#roseBig svg{width:100%;height:100%}
+#grandeRose p{position:relative;color:#cbd5e1;font:13px Inter,system-ui;margin:0}
 .calques{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:1100}
 .calques .leaflet-control{margin:0;float:none}
 .top{padding-right:64px}
@@ -92,15 +100,14 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="map"></div>
 
 <div class="top">
-  <div class="grp" id="spots"></div>
   <div class="grp" id="modes">
-    <button data-m="vent" id="bVent">Vent</button>
-    <button data-m="cour" id="bCour">Courant</button>
-    <button data-m="mer" id="bMer">Mer</button>
+    <button data-m="vent" id="bVent" aria-label="Vent"></button>
+    <button data-m="cour" id="bCour" aria-label="Courant"></button>
+    <button data-m="mer" id="bMer" aria-label="Mer"></button>
   </div>
-  <div class="info" id="pression">Pression…</div>
-  <button class="info eau" id="eau" hidden></button>
-  <button class="btn" id="btnMaree">Marée</button>
+  <button class="cadran" id="baro" aria-label="Pression atmosphérique"></button>
+  <button class="cadran" id="maree" aria-label="Marée" hidden></button>
+  <button class="cadran" id="rose" aria-label="Boussole"></button>
 </div>
 
 <div class="bot">
@@ -111,6 +118,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   </div>
 </div>
 
+<div id="grandeRose" hidden><div class="fond"></div><div id="roseBig"></div><p>Toucher pour fermer</p></div>
 <div id="panel">
   <h3><span id="ptitre">Marée</span><button class="btn" id="fermer">Fermer</button></h3>
   <div id="eaudet"></div>
@@ -144,7 +152,6 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS');
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-try { const s = localStorage.getItem('spot'); if (SPOTS.find(x=>x.id===s)) spot = SPOTS.find(x=>x.id===s); } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali, osmSea]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
 const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
@@ -165,7 +172,7 @@ const ICO = {
   vent: (deg, col) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0-11 L7.5 6 L0 2.5 L-7.5 6Z" fill="${col}"/></svg>`,
   cour: (deg, col) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M-6 -1 L0 -7 L6 -1 M-6 6 L0 0 L6 6" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   dirm: (deg) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0 9 L0 -8 M-5 -3 L0 -8 L5 -3" fill="none" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  mer: (col) => `<svg viewBox="0 0 24 24"><path d="M2 9c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1M2 16c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/></svg>`
+  mer: (col, deg = 0) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M-3.5 10 c-2.5-2 2.5-4 0-6 s2.5-4 0-6 s2.5-3 0-5 M3.5 10 c-2.5-2 2.5-4 0-6 s2.5-4 0-6 s2.5-3 0-5" fill="none" stroke="${col}" stroke-width="2.3" stroke-linecap="round"/><path d="M-7.5-6 L0-12 L7.5-6Z" fill="${col}"/></svg>`,
 };
 
 let actifs = new Set(['vent','cour']), grille = [], meteo = [], mer = [], temps = [], idx = 0;
@@ -188,7 +195,7 @@ async function chargerNiveaux(){
 function eauPres(t){
   if (!niv) return null;
   const c = map.getCenter();
-  const sp = Object.values(niv.spots).reduce((a,b) => !a || map.distance(c,[b.lat,b.lon]) < map.distance(c,[a.lat,a.lon]) ? b : a, null);
+  const sp = Object.entries(niv.spots).filter(([k]) => k !== 'brest').map(([, v]) => v).reduce((a,b) => !a || map.distance(c,[b.lat,b.lon]) < map.distance(c,[a.lat,a.lon]) ? b : a, null);
   if (!sp || map.distance(c, [sp.lat, sp.lon]) > 40000) return null;
   const h = sp.hauteur[t]; if (h == null) return null;
   const k = Object.keys(sp.hauteur), i = k.indexOf(t), suiv = sp.hauteur[k[i+1]], prec = sp.hauteur[k[i-1]];
@@ -309,9 +316,9 @@ function dessiner(){
     if (actifs.has('mer') && merOk && m.wave_height[idx] != null) {
       const h = m.wave_height[idx];
       const dm = m.wave_direction[idx];
-      chips.push(`<span>${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)}</b>${dm == null ? '' : `<i class="dm">${ICO.dirm((dm+180)%360)}</i>`}</span>`);
-      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague))}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(dm)}</div>`);
-      if (m.swell_wave_height[idx] != null) det.push(`<div>${ICO.dirm((m.swell_wave_direction[idx]+180)%360)}<b>houle ${f(m.swell_wave_height[idx],1)} m</b> ${f(m.swell_wave_period[idx])} s · de ${card(m.swell_wave_direction[idx])}</div>`);
+      chips.push(`<span>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? 0 : (dm+180)%360)}<b>${f(h,1)}</b></span>`);
+      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? 0 : (dm+180)%360)}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(dm)}</div>`);
+      if (m.swell_wave_height[idx] != null) det.push(`<div>${ICO.mer('#e2e8f0', (m.swell_wave_direction[idx]+180)%360)}<b>houle ${f(m.swell_wave_height[idx],1)} m</b> ${f(m.swell_wave_period[idx])} s · de ${card(m.swell_wave_direction[idx])}</div>`);
       cle += `m${mer[i].latitude},${mer[i].longitude}`;
     }
     if (!chips.length || vus.has(cle)) return;
@@ -322,8 +329,7 @@ function dessiner(){
 
   // Hauteur d'eau Shom au port le plus proche
   const e = eauPres(t);
-  $('eau').hidden = !e;
-  if (e) $('eau').innerHTML = `${ICO.mer('var(--acc)')}<b>${f(e.h,1)} m</b> ${Math.abs(e.pente) < 0.05 ? 'étale' : e.pente > 0 ? '↗ monte' : '↘ descend'}`;
+  dessinerMaree(t);
 
   // Pression au point le plus proche du centre
   const c = map.getCenter();
@@ -333,15 +339,14 @@ function dessiner(){
   if (pr && pr[idx] != null) {
     const dp = idx >= 3 ? pr[idx] - pr[idx-3] : pr[idx+3] - pr[idx];
     const tend = dp <= -3 ? '↓↓ forte baisse' : dp <= -1 ? '↓ baisse' : dp >= 1 ? '↑ hausse' : '→ stable';
-    $('pression').innerHTML = `<b>${f(pr[idx])} hPa</b> ${tend} <small>(${dp>0?'+':''}${f(dp,1)}/3 h)</small>`;
-    $('pression').style.background = dp <= -3 ? 'rgba(248,113,113,.35)' : '';
+    $('baro').innerHTML = barometre(pr[idx], dp);
   }
 
   const lignes = [];
   const blanc = '#e2e8f0';
   if (actifs.has('vent')) lignes.push(`<div><span class="tag">${ICO.vent(0, blanc)}Vent</span>moyen et rafales en kn · seuils ${SEUILS.vent[0]} / ${SEUILS.vent[1]}</div>`);
   if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>${marcOk ? 'Ifremer 250 m' : 'modèle large 8 km'} · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
-  if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la petite flèche fine indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
+  if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la pointe des vaguelettes indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
@@ -372,15 +377,7 @@ function ouvrirMaree(){
 }
 
 // ---------- Événements ----------
-$('spots').innerHTML = SPOTS.map(s => `<button data-id="${s.id}" class="${s===spot?'on':''}">${s.nom}</button>`).join('');
-$('spots').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  spot = SPOTS.find(s => s.id === b.dataset.id);
-  try { localStorage.setItem('spot', spot.id); } catch(e){}
-  [...$('spots').children].forEach(x => x.classList.toggle('on', x === b));
-  map.setView(spot.centre, spot.zoom);
-});
-$('bVent').insertAdjacentHTML('afterbegin', ICO.vent(45, 'currentColor')); $('bCour').insertAdjacentHTML('afterbegin', ICO.cour(45, 'currentColor')); $('bMer').insertAdjacentHTML('afterbegin', ICO.mer('currentColor'));
+$('bVent').insertAdjacentHTML('afterbegin', ICO.vent(45, 'currentColor')); $('bCour').insertAdjacentHTML('afterbegin', ICO.cour(45, 'currentColor')); $('bMer').insertAdjacentHTML('afterbegin', ICO.mer('currentColor', 90));
 [...$('modes').children].forEach(x => x.classList.toggle('on', actifs.has(x.dataset.m)));
 $('modes').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -393,10 +390,84 @@ $('modes').addEventListener('click', e => {
 });
 $('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; majFrise(true); dessiner(); });
 $('btnNow').onclick = () => { idx = iNow; majFrise(true); dessiner(); };
-$('btnMaree').onclick = ouvrirMaree;
-$('eau').onclick = ouvrirMaree;
+$('maree').onclick = ouvrirMaree;
+$('rose').innerHTML = roseSVG(false);
+$('rose').onclick = () => { $('roseBig').innerHTML = roseSVG(true); $('grandeRose').hidden = false; };
+$('grandeRose').onclick = () => { $('grandeRose').hidden = true; };
 $('btnLeg').onclick = () => { $('leg').hidden = !$('leg').hidden; };
 $('fermer').onclick = () => $('panel').classList.remove('open');
+// ---------- Cadrans ----------
+// Baromètre : écart à 1013 hPa, aiguille sur 980–1046
+function barometre(p, dp){
+  const ecart = Math.round(p - 1013), a = Math.max(-1, Math.min(1, (p - 1013) / 33)) * 120;
+  const col = p < 1000 ? 'var(--bad)' : p < 1008 ? 'var(--warn)' : p > 1020 ? 'var(--ok)' : 'var(--calm)';
+  const tend = dp <= -3 ? '⇊' : dp <= -1 ? '↓' : dp >= 1 ? '↑' : '→';
+  let g = ''; for (let k = -120; k <= 120; k += 30) { const r = k * Math.PI / 180; g += `<line x1="${24*Math.sin(r)}" y1="${-24*Math.cos(r)}" x2="${(k%60?21:19)*Math.sin(r)}" y2="${-(k%60?21:19)*Math.cos(r)}" stroke="#94a3b8" stroke-width="${k===0?2:1}"/>`; }
+  return `<svg viewBox="-31 -31 62 62"><path d="M-20.8 12 A24 24 0 1 1 20.8 12" fill="none" stroke="#334155" stroke-width="5" stroke-linecap="round"/>${g}
+    <line x1="0" y1="0" x2="${20*Math.sin(a*Math.PI/180)}" y2="${-20*Math.cos(a*Math.PI/180)}" stroke="${col}" stroke-width="2.5" stroke-linecap="round"/><circle r="2.5" fill="${col}"/>
+    <text y="12" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${ecart > 0 ? '+' : ''}${ecart}</text>
+    <text y="22" text-anchor="middle" font-size="7" fill="#cbd5e1">${Math.round(p)} ${tend}</text></svg>`;
+}
+// Marée : pleine mer en haut, basse mer en bas ; montant à droite, descendant à gauche (6 heures-marée de chaque côté) ;
+// le disque se remplit avec la hauteur d'eau ; coefficient au centre
+function extremes(sp){
+  const k = Object.keys(sp.hauteur), v = k.map(t => sp.hauteur[t]), out = [];
+  for (let i = 1; i < v.length - 1; i++) {
+    if ((v[i] >= v[i-1] && v[i] > v[i+1]) || (v[i] <= v[i-1] && v[i] < v[i+1])) {
+      const a = (v[i-1] + v[i+1] - 2*v[i]) / 2, b = (v[i+1] - v[i-1]) / 2, x = a ? -b / (2*a) : 0;   // sommet de parabole
+      out.push({t: new Date(k[i]).getTime() + x * 3600e3, h: v[i] - b*b/(4*a || 1), pm: v[i] > v[i-1]});
+    }
+  }
+  return out;
+}
+function coefAutour(t){
+  const br = niv && niv.spots.brest; if (!br || !Object.keys(br.hauteur).length) return null;
+  const ex = extremes(br), pm = ex.filter(e => e.pm);
+  if (!pm.length) return null;
+  const p = pm.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
+  const bms = ex.filter(e => !e.pm && Math.abs(e.t - p.t) < 8 * 3600e3);
+  if (!bms.length) return null;
+  const bm = bms.reduce((s, e) => s + e.h, 0) / bms.length;
+  return Math.round(100 * (p.h - bm) / 6.10);                   // définition du coefficient (Brest, U = 6,10 m)
+}
+function dessinerMaree(t){
+  const e = eauPres(t); $('maree').hidden = !e; if (!e) return;
+  const now = new Date(t).getTime(), ex = extremes(e.sp);
+  const av = ex.filter(x => x.t <= now).pop(), ap = ex.find(x => x.t > now);
+  if (!av || !ap) return;
+  const f0 = (now - av.t) / (ap.t - av.t), montant = !av.pm;
+  const ang = montant ? 180 * (1 - f0) : 360 - 180 * f0;          // 0° = haut (PM), 180° = bas (BM)
+  const lo = Math.min(av.h, ap.h), hi = Math.max(av.h, ap.h), rem = Math.max(0, Math.min(1, (e.h - lo) / (hi - lo || 1)));
+  const R = 26, yEau = R - 2 * R * rem, coef = coefAutour(now);
+  let g = ''; for (let k = 0; k < 12; k++) { const r = k * 30 * Math.PI / 180; g += `<line x1="${R*Math.sin(r)}" y1="${-R*Math.cos(r)}" x2="${(R-5)*Math.sin(r)}" y2="${-(R-5)*Math.cos(r)}" stroke="#e2e8f0" stroke-opacity=".55" stroke-width="1"/>`; }
+  const r = ang * Math.PI / 180;
+  $('maree').innerHTML = `<svg viewBox="-31 -31 62 62"><defs><clipPath id="cm"><circle r="${R}"/></clipPath></defs>
+    <circle r="${R}" fill="#0f2a44" stroke="var(--line)"/>
+    <rect x="-${R}" y="${yEau}" width="${2*R}" height="${2*R}" fill="#38bdf8" fill-opacity=".55" clip-path="url(#cm)"/>
+    ${g}<text y="${-R+7}" text-anchor="middle" font-size="6" fill="#e2e8f0">PM</text><text y="${R-2.5}" text-anchor="middle" font-size="6" fill="#e2e8f0">BM</text>
+    <circle cx="${(R-2)*Math.sin(r)}" cy="${-(R-2)*Math.cos(r)}" r="3.4" fill="#fbbf24" stroke="#0b1626" stroke-width="1"/>
+    <text y="3" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${coef ?? '–'}</text>
+    <text y="12" text-anchor="middle" font-size="6.5" fill="#e2e8f0">${f(e.h,1)} m ${montant ? '↗' : '↘'}</text></svg>`;
+}
+// Boussole : petite rose cardinale ; en grand, toutes les valeurs de 5 en 5°
+function roseSVG(grand){
+  const R = grand ? 46 : 26; let g = '';
+  for (let d = 0; d < 360; d += 5) {
+    const r = d * Math.PI / 180, sn = Math.sin(r), cs = Math.cos(r);
+    if (!grand && d % 30) continue;
+    const long = !grand ? 4 : d % 90 === 0 ? 8 : d % 10 === 0 ? 5 : 3;
+    g += `<line x1="${R*sn}" y1="${-R*cs}" x2="${(R-long)*sn}" y2="${-(R-long)*cs}" stroke="#e2e8f0" stroke-width="${d%90?0.6:1.4}"/>`;
+    if (grand && d % 10 === 0) g += `<text transform="rotate(${d}) translate(0 ${-R-2})" text-anchor="middle" font-size="3.6" font-weight="${d%90?600:800}" fill="${d%90?'#e2e8f0':'#fff'}">${d}</text>`;
+    if (grand && d % 10 === 5) g += `<text transform="rotate(${d}) translate(0 ${-R+7.5})" text-anchor="middle" font-size="2.5" fill="#94a3b8">${d}</text>`;
+  }
+  const lab = grand ? '' : [[0,'0'],[90,'90'],[180,'180'],[270,'270']].map(([d,t]) => { const r = d*Math.PI/180, q = R-10; return `<text x="${q*Math.sin(r)}" y="${-q*Math.cos(r)+2.5}" text-anchor="middle" font-size="7" font-weight="800" fill="#fff">${t}</text>`; }).join('');
+  const card = grand ? [[0,'N'],[90,'E'],[180,'S'],[270,'O']].map(([d,t]) => { const r=d*Math.PI/180, q=R-17; return `<text x="${q*Math.sin(r)}" y="${-q*Math.cos(r)+3}" text-anchor="middle" font-size="8" font-weight="800" fill="${d?'#fff':'#f87171'}">${t}</text>`; }).join('') : '';
+  const k = grand ? 0.42 : 0.55;
+  const aig = `<path d="M0 ${-R*k} L${R*0.08} 0 L0 ${R*0.07} L${-R*0.08} 0Z" fill="#f87171"/><path d="M0 ${R*k} L${R*0.08} 0 L0 ${-R*0.07} L${-R*0.08} 0Z" fill="#e2e8f0"/>`;
+  const vb = grand ? 54 : 31;
+  return `<svg viewBox="${-vb} ${-vb} ${2*vb} ${2*vb}"><circle r="${R}" fill="#0f2a44" stroke="var(--line)"/>${g}${lab}${card}${aig}</svg>`;
+}
+
 // ---------- Sondes : profondeur sous les plus basses mers (≈ basse mer coef. 120) ----------
 let S = null, Sv = null;
 async function chargerSondes(){
