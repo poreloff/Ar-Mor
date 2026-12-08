@@ -206,6 +206,26 @@ async function chargerNiveaux(){
   if (niv) return;
   try { const r = await fetch('data/niveaux.json', {cache:'no-cache'}); if (r.ok) niv = await r.json(); } catch(e){}
 }
+// Marégraphe du Crouesty (réseau Shom, mesures à la minute, gratuites) : hauteur réelle et recalage de la prévision
+let maregraphe = null;   // {derniere:{t, h}, biais}
+async function chargerMaregraphe(){
+  try {
+    const fin = new Date(), debut = new Date(fin - 6 * 3600e3), iso = d => d.toISOString().slice(0, 19) + 'Z';
+    const j = await (await fetch(`https://services.data.shom.fr/maregraphie/observation/json/185?sources=1&dtStart=${iso(debut)}&dtEnd=${iso(fin)}`)).json();
+    const pts = j.data.map(d => ({t: new Date(d.timestamp.replace(/\//g, '-').replace(' ', 'T') + 'Z').getTime(), h: d.value})).filter(p => isFinite(p.h));
+    if (!pts.length) return;
+    const sp = niv && niv.spots.crouesty, ecarts = [];
+    if (sp) for (const p of pts.filter((_, i) => i % 10 === 0)) { const pr = prevue(sp, p.t); if (pr != null) ecarts.push(p.h - pr); }
+    maregraphe = {derniere: pts[pts.length - 1], biais: ecarts.length >= 6 ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : null};
+  } catch(e) { maregraphe = null; }
+}
+// Hauteur prévue (brute) à un instant donné, par interpolation entre les heures
+function prevue(sp, ms){
+  const d = new Date(ms), p = n => String(n).padStart(2, '0'), cle = x => `${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}T${p(x.getHours())}:00`;
+  const d0 = new Date(d); d0.setMinutes(0, 0, 0); const d1 = new Date(d0.getTime() + 3600e3);
+  const a = sp.hauteur[cle(d0)], b = sp.hauteur[cle(d1)]; if (a == null || b == null) return null;
+  return a + (b - a) * (d - d0) / 3600e3;
+}
 function eauPres(t){
   if (!niv) return null;
   const c = map.getCenter();
@@ -214,7 +234,8 @@ function eauPres(t){
   const h = sp.hauteur[t]; if (h == null) return null;
   const k = Object.keys(sp.hauteur), i = k.indexOf(t), suiv = sp.hauteur[k[i+1]], prec = sp.hauteur[k[i-1]];
   const pente = suiv != null ? suiv - h : prec != null ? h - prec : 0;
-  return {sp, h, pente, surcote: sp.surcote[t]};
+  const biais = sp === niv.spots.crouesty && maregraphe && maregraphe.biais != null ? maregraphe.biais : 0;
+  return {sp, h: h + biais, brute: h, biais, pente, surcote: sp.surcote[t]};
 }
 async function chargerMarc(){
   if (marc || marcGrille) return;
@@ -269,7 +290,7 @@ async function charger(){
     catch(_){ $('etat').textContent = 'pas de connexion'; return; }
   }
   preparerSlider(); dessiner();
-  await chargerNiveaux(); dessiner();
+  await chargerNiveaux(); await chargerMaregraphe(); dessiner();
   if (actifs.has('cour')) { await chargerMarc(); dessiner(); }
 }
 
@@ -373,9 +394,11 @@ function spotProche(){
 }
 function texteEau(){
   const e = eauPres(temps[idx]); if (!e) return '';
-  return `<div class="eaudet"><b>Hauteur d'eau prévue à ${e.sp.nom} : ${f(e.h,1)} m</b> au-dessus du zéro des cartes, à ${new Date(temps[idx]).getHours()}h
+  const m = maregraphe && maregraphe.derniere, hm = m ? new Date(m.t) : null;
+  return `<div class="eaudet"><b>Hauteur d'eau à ${e.sp.nom}, ${new Date(temps[idx]).getHours()}h : ${f(e.h,1)} m</b> au-dessus du zéro des cartes
   (${Math.abs(e.pente) < 0.05 ? 'étale' : e.pente > 0 ? 'mer montante' : 'mer descendante'}${e.surcote != null ? `, surcote ${e.surcote > 0 ? '+' : ''}${f(e.surcote,2)} m` : ''}).
-  <br><small>Prévision Shom (modèle TOLOSA, inclut la surcote météo). Le passage au zéro des cartes est approché à ±${f(e.sp.incertitude ?? 0.4,1)} m : garde de la marge et vérifie avec l'annuaire pour passer un seuil.</small></div>`;
+  ${m ? `<br>Mesurée au marégraphe du Crouesty à ${hm.getHours()}h${String(hm.getMinutes()).padStart(2,'0')} : <b>${f(m.h,2)} m</b>.` : ''}
+  <br><small>Prévision Shom (modèle TOLOSA, surcote comprise)${e.biais ? `, recalée de ${e.biais > 0 ? '+' : ''}${f(e.biais,2)} m d'après les mesures du marégraphe des 6 dernières heures` : ', convertie au zéro des cartes à ±0,4 m près'}.</small></div>`;
 }
 function ouvrirMaree(){
   const s = spotProche();
