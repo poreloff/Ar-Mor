@@ -20,7 +20,7 @@ def get(url):
 
 
 def spot(la, lo):
-    txt = get(f"https://services.data.shom.fr/oceano/render/text?duration=4&delta-date=0&lon={lo}&lat={la}&utc=0&lang=fr")
+    txt = get(f"https://services.data.shom.fr/oceano/render/text?duration=7&delta-date=0&lon={lo}&lat={la}&utc=0&lang=fr")
     zh = json.loads(get(f"https://services.data.shom.fr/oceano/data/verticalRef?lon={lo}&lat={la}&dstRef=ZH2"))
     h, s = {}, {}
     sources = {}

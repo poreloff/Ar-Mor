@@ -300,7 +300,7 @@ async function getJSON(u){ const r = await fetch(u); if(!r.ok) throw new Error(r
 let zone = null, champ = null;
 try { zone = JSON.parse(localStorage.getItem('zone')); } catch(e){}
 function zoneValable(){
-  if (!zone || Date.now() - zone.t > 3600e3) return false;
+  if (!zone || Date.now() - zone.t > 3600e3 || zone.v !== 7) return false;
   const vb = map.getBounds(), zb = L.latLngBounds([zone.s, zone.w], [zone.n, zone.e]);
   return zb.contains(vb) && (zone.n - zone.s) < 5 * (vb.getNorth() - vb.getSouth());
 }
@@ -309,12 +309,21 @@ async function chargerZone(){
     for (let r = 0; r < NY; r++) for (let c = 0; c < NX; c++) { la.push((b.getSouth() + (b.getNorth() - b.getSouth()) * r / (NY - 1)).toFixed(3)); lo.push((b.getWest() + (b.getEast() - b.getWest()) * c / (NX - 1)).toFixed(3)); }
     return [la.join(','), lo.join(',')]; };
   const [la, lo] = grilleZ(8, 10), [mla, mlo] = grilleZ(5, 5);
-  const wBase = `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&wind_speed_unit=kn&timezone=Europe%2FParis&forecast_days=4`;
-  const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${mla}&longitude=${mlo}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,ocean_current_velocity,ocean_current_direction&timezone=Europe%2FParis&forecast_days=4`;
-  let vent; try { vent = await getJSON(wBase + '&models=meteofrance_seamless'); } catch(e){ vent = await getJSON(wBase); }
+  const wBase = `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&wind_speed_unit=kn&timezone=Europe%2FParis&forecast_days=7`;
+  const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${mla}&longitude=${mlo}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,ocean_current_velocity,ocean_current_direction&timezone=Europe%2FParis&forecast_days=7`;
+  // Météo-France (AROME puis ARPEGE) tant qu'il couvre, puis le modèle européen ECMWF pour aller jusqu'à 7 jours
+  let vent; try { vent = fusionner(await getJSON(wBase + '&models=meteofrance_seamless,ecmwf_ifs025')); } catch(e){ vent = await getJSON(wBase); }
   let merZ = []; try { merZ = await getJSON(mUrl); } catch(e){}
-  zone = {s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast(), NX:8, NY:10, vent, mer:merZ, t:Date.now()};
+  zone = {v:7, s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast(), NX:8, NY:10, vent, mer:merZ, t:Date.now()};
   try { localStorage.setItem('zone', JSON.stringify(zone)); } catch(e){}
+}
+const VARS = ['wind_speed_10m','wind_direction_10m','wind_gusts_10m','pressure_msl'];
+function fusionner(liste){
+  return liste.map(x => { const h = x.hourly, o = {time:h.time, src:[]};
+    for (const v of VARS) { const a = h[v + '_meteofrance_seamless'] || [], b = h[v + '_ecmwf_ifs025'] || [];
+      o[v] = h.time.map((_, k) => a[k] != null ? a[k] : b[k] != null ? b[k] : null); }
+    o.src = h.time.map((_, k) => (h.wind_speed_10m_meteofrance_seamless || [])[k] != null ? 'MF' : 'EC');
+    return {...x, hourly:o}; });
 }
 const plusProche = (liste, p) => liste.reduce((a, x) => !a || (x.latitude-p[0])**2 + ((x.longitude-p[1])*.68)**2 < (a.latitude-p[0])**2 + ((a.longitude-p[1])*.68)**2 ? x : a, null);
 async function charger(){
@@ -377,7 +386,8 @@ function dessiner(){
   calque.clearLayers();
   if (!temps.length) return;
   const t = temps[idx], d = new Date(t);
-  $('tlabel').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h`;
+  const ec = meteo[0] && meteo[0].hourly.src && meteo[0].hourly.src[idx] === 'EC';
+  $('tlabel').innerHTML = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h${ec ? ' <small style="font-weight:600;color:#fbbf24">· tendance (ECMWF)</small>' : ''}`;
 
   // Une pastille compacte par point ; les détails s'ouvrent au toucher.
   // Les points qui tombent dans la même maille de modèle (mêmes valeurs) ne sont affichés qu'une fois.
