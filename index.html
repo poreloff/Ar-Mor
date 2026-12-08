@@ -400,7 +400,7 @@ function dessiner(){
   const lignes = [];
   const blanc = '#e2e8f0';
   if (actifs.has('vent')) lignes.push(`<div><span class="tag">${ICO.vent(0, blanc)}Vent</span>les traînées suivent le vent (couleur = force) · pastilles : moyen et rafales en kn · seuils ${SEUILS.vent[0]} / ${SEUILS.vent[1]}</div>`);
-  if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>flèches bleues façon atlas : épaisseur et longueur = vitesse, valeur en nœuds · Ifremer 250 m · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
+  if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>flèches façon atlas : épaisseur et longueur = vitesse ; touche une flèche pour sa valeur · Ifremer 250 m · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
   if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la petite flèche indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
@@ -739,6 +739,10 @@ let nClic = 0, bulleOuverte = false;
 map.on('preclick', () => { bulleOuverte = !!(map._popup && map.hasLayer(map._popup)); });
 map.on('click', async e => {
   if (bulleOuverte) { bulleOuverte = false; return; }
+  // toucher une flèche de courant : sa vitesse et sa direction
+  const cp = e.containerPoint, fl = flechesCour.reduce((a, b) => { const d = Math.hypot(b.x - cp.x, b.y - cp.y); return d < 24 && (!a || d < a.d) ? {...b, d} : a; }, null);
+  if (fl) { L.popup({className:'pop', closeButton:false, offset:[0,-6]}).setLatLng(map.containerPointToLatLng([fl.x, fl.y]))
+      .setContent(`<div class="det"><div>${ICO.cour(fl.dir, couleur(fl.sp, SEUILS.cour))}<b>${f(fl.sp,1)} nd</b> vers ${card(fl.dir)} (${Math.round(fl.dir)}°)</div><small>Courant Ifremer (modèle MARS2D, maille 250 m) à ${new Date(temps[idx]).getHours()}h</small></div>`).openOn(map); return; }
   await chargerSondes();
   const z = fond(e.latlng.lat, e.latlng.lng), eau = eauPres(temps[idx]);
   let html;
@@ -845,8 +849,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && gr
 map.on('movestart zoomstart', () => { cancelAnimationFrame(anim); anim = null; if (ctxV) ctxV.clearRect(0, 0, 1e4, 1e4); });
 map.on('zoomstart', () => cvCour.getContext('2d').clearRect(0, 0, 1e4, 1e4));
 // --- courants façon atlas : flèches pleines, épaisseur et longueur selon la vitesse
+let flechesCour = [];
 function dessinerCourants(){
-  const ctx = caler(cvCour);
+  const ctx = caler(cvCour); flechesCour = [];
   if (!actifs.has('cour') || !marc || !temps.length) return;
   const t = temps[idx], j = marc.idx[t]; if (j == null) return;
   const T = map.getSize(), pasPx = 68, eau = eauPres(t), hEau = eau ? eau.h : 2;
@@ -864,8 +869,7 @@ function dessinerCourants(){
     ctx.beginPath(); ctx.moveTo(-e/2, L/2); ctx.lineTo(-e/2, -L/2 + e*1.6); ctx.lineTo(-e*1.6, -L/2 + e*1.6); ctx.lineTo(0, -L/2 - e*.4); ctx.lineTo(e*1.6, -L/2 + e*1.6); ctx.lineTo(e/2, -L/2 + e*1.6); ctx.lineTo(e/2, L/2); ctx.closePath();
     ctx.fillStyle = sp >= SEUILS.cour[1] ? '#b91c1c' : sp >= SEUILS.cour[0] ? '#c2410c' : '#1d6fd8'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
     ctx.globalAlpha = .9; ctx.stroke(); ctx.fill(); ctx.restore();
-    if (sp >= 0.4) { ctx.font = '700 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#0b3a75';
-      const tx = x + Math.cos(ang) * 14, ty = y + Math.sin(ang) * 14 + 4, txt = f(sp, 1); ctx.strokeText(txt, tx, ty); ctx.fillText(txt, tx, ty); }
+    flechesCour.push({x, y, sp, dir:(ang * 180 / Math.PI + 360) % 360});
   }
   ctx.globalAlpha = 1;
 }
