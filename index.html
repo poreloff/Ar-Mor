@@ -596,7 +596,8 @@ const mesure = document.createElement('canvas').getContext('2d');
 const chevauche = r => occupe.some(o => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]);
 async function chargerGeo(){
   if (GEO) return;
-  try { GEO = await (await fetch('data/geo.json')).json(); } catch(e) { return; }
+  try { GEO = await (await fetch('data/geo.json', {cache:'no-cache'})).json(); } catch(e) { return; }
+  GEO.shom = GEO.shom || {mouillages:[], regles:[]}; GEO.osm_mouillages = GEO.osm_mouillages || GEO.mouillages || []; GEO.zmel = GEO.zmel || [];
   const rendu = L.canvas({padding:.3});
   const fdate = d => d ? new Date(d).toLocaleDateString('fr-FR') : '';
   GEO.zmel.forEach(z => zones.addLayer(L.polygon(z.g, {renderer:rendu, color:'#ea580c', weight:1.2, dashArray:'4 3', fillColor:'#fb923c', fillOpacity:.15})
