@@ -229,7 +229,9 @@ function prevue(sp, ms){
   const d = new Date(ms), p = n => String(n).padStart(2, '0'), cle = x => `${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}T${p(x.getHours())}:00`;
   const d0 = new Date(d); d0.setMinutes(0, 0, 0); const d1 = new Date(d0.getTime() + 3600e3);
   const a = sp.hauteur[cle(d0)], b = sp.hauteur[cle(d1)]; if (a == null || b == null) return null;
-  return a + (b - a) * (d - d0) / 3600e3;
+  const u = (d - d0) / 3600e3, z = sp.hauteur[cle(new Date(d0.getTime() - 3600e3))] ?? a, c = sp.hauteur[cle(new Date(d1.getTime() + 3600e3))] ?? b;
+  // courbe lissée (spline de Catmull-Rom) passant par les valeurs horaires du Shom
+  return 0.5 * (2*a + (b - z)*u + (2*z - 5*a + 4*b - c)*u*u + (3*a - z - 3*b + c)*u*u*u);
 }
 function eauPres(t){
   if (!niv) return null;
@@ -413,7 +415,7 @@ function dessinerCourbe(tCurseur){
   const sp = e.sp, b = e.biais || 0, jours = [...new Set(Object.keys(sp.hauteur).map(k => k.slice(0, 10)))];
   if (!jours.includes(jourCourbe)) jourCourbe = jours[0];
   const j = jours.indexOf(jourCourbe), d0 = new Date(jourCourbe + 'T00:00').getTime(), d1 = d0 + 24 * 3600e3;
-  const pts = []; for (let m = 0; m <= 24 * 60; m += 15) { const h = prevue(sp, d0 + m * 60e3); if (h != null) pts.push([m / 60, h + b]); }
+  const pts = []; for (let m = 0; m <= 24 * 60; m += 5) { const h = prevue(sp, d0 + m * 60e3); if (h != null) pts.push([m / 60, h + b]); }
   const W = 360, H = 170, g = 26, hmax = 6, X = x => g + x / 24 * (W - g - 6), Y = y => H - 18 - y / hmax * (H - 30);
   let svg = `<svg viewBox="0 0 ${W} ${H}">`;
   for (let y = 0; y <= hmax; y++) svg += `<line x1="${g}" x2="${W-6}" y1="${Y(y)}" y2="${Y(y)}" stroke="#dbe5ee"/><text x="${g-4}" y="${Y(y)+3}" font-size="9" text-anchor="end" fill="#5a6b7d">${y}</text>`;
