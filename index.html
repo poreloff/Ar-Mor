@@ -849,7 +849,7 @@ function dessinerCourants(){
   const ctx = caler(cvCour);
   if (!actifs.has('cour') || !marc || !temps.length) return;
   const t = temps[idx], j = marc.idx[t]; if (j == null) return;
-  const T = map.getSize(), pasPx = 58, eau = eauPres(t), hEau = eau ? eau.h : 2;
+  const T = map.getSize(), pasPx = 68, eau = eauPres(t), hEau = eau ? eau.h : 2;
   const pts = []; marc.pts.forEach(([a, b], i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v != null && d != null) pts.push([a, b, v * Math.sin(d * Math.PI / 180), v * Math.cos(d * Math.PI / 180)]); });
   const R = 0.045;
   for (let y = 70 + pasPx / 2; y < T.y - 60; y += pasPx) for (let x = pasPx / 2; x < T.x; x += pasPx) {
@@ -864,7 +864,7 @@ function dessinerCourants(){
     ctx.beginPath(); ctx.moveTo(-e/2, L/2); ctx.lineTo(-e/2, -L/2 + e*1.6); ctx.lineTo(-e*1.6, -L/2 + e*1.6); ctx.lineTo(0, -L/2 - e*.4); ctx.lineTo(e*1.6, -L/2 + e*1.6); ctx.lineTo(e/2, -L/2 + e*1.6); ctx.lineTo(e/2, L/2); ctx.closePath();
     ctx.fillStyle = sp >= SEUILS.cour[1] ? '#b91c1c' : sp >= SEUILS.cour[0] ? '#c2410c' : '#1d6fd8'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
     ctx.globalAlpha = .9; ctx.stroke(); ctx.fill(); ctx.restore();
-    if (sp >= 0.2) { ctx.font = '700 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#0b3a75';
+    if (sp >= 0.4) { ctx.font = '700 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#0b3a75';
       const tx = x + Math.cos(ang) * 14, ty = y + Math.sin(ang) * 14 + 4, txt = f(sp, 1); ctx.strokeText(txt, tx, ty); ctx.fillText(txt, tx, ty); }
   }
   ctx.globalAlpha = 1;
