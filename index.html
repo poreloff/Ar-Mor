@@ -686,7 +686,9 @@ async function chargerGeo(){
   });
   GEO.shom.regles.filter(r => r.r.some(x => ['1','2','7','8','14'].includes(x))).forEach(r => {
     const fort = r.r.includes('1') || r.r.includes('7'), bb = L.latLngBounds(r.g), grand = bb.getNorthEast().distanceTo(bb.getSouthWest()) > 8000;
-    zones.addLayer(L.polygon(r.g, {renderer:rendu, color: fort ? '#dc2626' : '#b45309', weight: grand ? 1 : 1.5, opacity: grand ? .5 : 1, dashArray:'2 4', fill: !grand, fillColor: fort ? '#ef4444' : '#f59e0b', fillOpacity:.10})
+    // grandes zones : simple contour, cliquable seulement sur le trait (sinon elles captent tous les clics sur la carte)
+    zones.addLayer((grand ? L.polyline([...r.g, r.g[0]], {renderer:rendu, color: fort ? '#dc2626' : '#b45309', weight:1, opacity:.5, dashArray:'2 4'})
+                          : L.polygon(r.g, {renderer:rendu, color: fort ? '#dc2626' : '#b45309', weight:1.5, dashArray:'2 4', fillColor: fort ? '#ef4444' : '#f59e0b', fillOpacity:.10}))
       .bindPopup(popShom(r.t.charAt(0).toUpperCase() + r.t.slice(1), `${r.n ? r.n + '<br>' : ''}${r.i}`), {className:'pop', closeButton:false}));
   });
   GEO.osm_mouillages.forEach(z => { const c = z.g.length > 2 ? L.polygon(z.g).getBounds().getCenter() : z.g[0];
