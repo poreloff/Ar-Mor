@@ -40,7 +40,7 @@ def type_lieu(t):
 def lieux():
     q = f"""[out:json][timeout:180];(
       nwr["place"~"^(island|islet)$"]["name"]({BB});
-      node["place"~"^(city|town|village|hamlet)$"]["name"]({BB});
+      node["place"~"^(city|town|village)$"]["name"]({BB});
       nwr["leisure"="marina"]["name"]({BB}); nwr["seamark:type"="harbour"]["name"]({BB});
       nwr["seamark:type"~"^(landmark|light_major)$"]({BB}); nwr["man_made"="lighthouse"]({BB});
     );out center tags;"""
@@ -91,7 +91,9 @@ def zmel():
     zones = []
     for s in src:
         subprocess.run(["ogr2ogr", "-f", "GeoJSON", "-t_srs", "EPSG:4326", "-lco", "COORDINATE_PRECISION=5", f"{d}/z.geojson", s], check=True)
-        g = json.load(open(f"{d}/z.geojson"))
+        raw = open(f"{d}/z.geojson", "rb").read()
+        try: g = json.loads(raw.decode("utf-8"))
+        except UnicodeDecodeError: g = json.loads(raw.decode("cp1252"))   # fichiers MapInfo en Windows-1252
         os.remove(f"{d}/z.geojson")
         if g["features"]: print("champs ZMEL :", g["features"][0]["properties"])
         for ft in g["features"]:
