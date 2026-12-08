@@ -50,10 +50,15 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .ar.mer span{background:#6d28d9e6;border:2px solid;padding:1px 5px;border-radius:10px}
 .puce{display:flex;gap:7px;align-items:center;background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:3px 9px 3px 5px;box-shadow:0 4px 12px #0005;white-space:nowrap;transform:translate(-50%,-50%);width:max-content;cursor:pointer;font:12px Inter,system-ui;color:#fff}
 .puce span{display:flex;align-items:center;gap:2px}.puce b{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}.puce sup{font-size:10px;opacity:.7;margin-left:1px}
-.puce svg,.det svg{width:17px;height:17px;overflow:visible;flex:none}
+.puce svg,.det svg{width:17px;height:17px;overflow:visible;flex:none}.puce svg.fl,.det svg.fl{width:11px;height:11px;margin-left:-1px}
 .puce .dm{display:flex;margin-left:1px;opacity:.9}.puce .dm svg{width:13px;height:13px}
 .pop .leaflet-popup-content-wrapper{background:var(--glass);backdrop-filter:blur(10px);color:#e2e8f0;border:1px solid var(--line);border-radius:14px}
 .pop .leaflet-popup-tip{background:#0b1626}.pop .leaflet-popup-content{margin:10px 12px;font:13px/1.5 Inter,system-ui}
+.nom{transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Inter,system-ui;color:#0f172a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;pointer-events:none;display:flex;align-items:center;gap:3px}
+.nom.ville{font-weight:800;font-size:14px}.nom.ile{font:italic 700 12.5px Georgia,serif;color:#5b3a12;letter-spacing:.3px}.nom.ilot{font:italic 600 11px Georgia,serif;color:#5b3a12}
+.nom.port{color:#0b5fa5;font-weight:700}.nom.amer,.nom.phare{font-size:11px;color:#6b21a8}.nom svg{width:13px;height:13px;flex:none}
+.ancre{transform:translate(-50%,-50%);width:18px;height:18px;border-radius:50%;background:#fff;border:1.5px solid #0b5fa5;display:grid;place-items:center;box-shadow:0 1px 3px #0005}.ancre svg{width:12px;height:12px}
+.fondpop a{color:#7dd3fc}
 .sonde{font:italic 600 13px Georgia,serif;color:#1e293b;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block;text-shadow:0 0 3px #fff,0 0 3px #fff}.sonde sub{font-size:9px}
 .fondpop{width:min(280px,76vw);font:13px/1.4 Inter,system-ui;color:#e2e8f0}.fondpop .titre{display:block;font-size:14px;color:#fff;margin-bottom:6px}
 .fondpop .calc{width:100%;border-collapse:collapse}.fondpop td{padding:3px 0;vertical-align:top;color:#e2e8f0;font-size:13px}.fondpop td+td{text-align:right;font-weight:800;color:#fff;white-space:nowrap;padding-left:10px}
@@ -177,7 +182,8 @@ const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png
 let spot = SPOTS[1];
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Zones de mouillage (ZMEL, mouillages forains)':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
@@ -195,7 +201,8 @@ const ICO = {
   vent: (deg, col) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0-11 L7.5 6 L0 2.5 L-7.5 6Z" fill="${col}"/></svg>`,
   cour: (deg, col) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M-6 -1 L0 -7 L6 -1 M-6 6 L0 0 L6 6" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   dirm: (deg) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0 9 L0 -8 M-5 -3 L0 -8 L5 -3" fill="none" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  mer: (col, deg = 0) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M-3.5 10 c-2.5-2 2.5-4 0-6 s2.5-4 0-6 s2.5-3 0-5 M3.5 10 c-2.5-2 2.5-4 0-6 s2.5-4 0-6 s2.5-3 0-5" fill="none" stroke="${col}" stroke-width="2.3" stroke-linecap="round"/><path d="M-7.5-6 L0-12 L7.5-6Z" fill="${col}"/></svg>`,
+  mer: (col, deg) => `<svg viewBox="-12 -12 24 24"><path d="M-11.5 9.5C-11 2-6.5-6.5 0.5-8.3 5.5-9.6 10.3-6.8 10.8-2.6 8.7-4.6 5.2-4.4 3.8-1.8 2.4 0.8 4 3.8 6.6 3.4 4.4 6.6 0.4 8.8-3 9.5Z" fill="${col}"/><path d="M-11.5 11.5H11.5" stroke="${col}" stroke-width="1.6" stroke-linecap="round"/></svg>` +
+    (deg == null ? '' : `<svg class="fl" viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0 9V-8M-5-3 0-9 5-3" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`),
 };
 
 let actifs = new Set(['vent','cour']), grille = [], meteo = [], mer = [], temps = [], idx = 0;
@@ -362,8 +369,8 @@ function dessiner(){
     if (actifs.has('mer') && merOk && m.wave_height[idx] != null) {
       const h = m.wave_height[idx];
       const dm = m.wave_direction[idx];
-      chips.push(`<span>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? 0 : (dm+180)%360)}<b>${f(h,1)}</b></span>`);
-      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? 0 : (dm+180)%360)}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(dm)}</div>`);
+      chips.push(`<span>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? null : (dm+180)%360)}<b>${f(h,1)}</b></span>`);
+      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? null : (dm+180)%360)}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(dm)}</div>`);
       if (m.swell_wave_height[idx] != null) det.push(`<div>${ICO.mer('#e2e8f0', (m.swell_wave_direction[idx]+180)%360)}<b>houle ${f(m.swell_wave_height[idx],1)} m</b> ${f(m.swell_wave_period[idx])} s · de ${card(m.swell_wave_direction[idx])}</div>`);
       cle += `m${mer[i].latitude},${mer[i].longitude}`;
     }
@@ -392,7 +399,7 @@ function dessiner(){
   const blanc = '#e2e8f0';
   if (actifs.has('vent')) lignes.push(`<div><span class="tag">${ICO.vent(0, blanc)}Vent</span>moyen et rafales en kn · seuils ${SEUILS.vent[0]} / ${SEUILS.vent[1]}</div>`);
   if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>${marcOk ? 'Ifremer 250 m' : 'modèle large 8 km'} · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
-  if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la pointe des vaguelettes indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
+  if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la petite flèche indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
@@ -462,7 +469,7 @@ function ouvrirMaree(){
 }
 
 // ---------- Événements ----------
-$('bVent').insertAdjacentHTML('afterbegin', ICO.vent(45, 'currentColor')); $('bCour').insertAdjacentHTML('afterbegin', ICO.cour(45, 'currentColor')); $('bMer').insertAdjacentHTML('afterbegin', ICO.mer('currentColor', 90));
+$('bVent').insertAdjacentHTML('afterbegin', ICO.vent(45, 'currentColor')); $('bCour').insertAdjacentHTML('afterbegin', ICO.cour(45, 'currentColor')); $('bMer').insertAdjacentHTML('afterbegin', ICO.mer('currentColor'));
 [...$('modes').children].forEach(x => x.classList.toggle('on', actifs.has(x.dataset.m)));
 $('modes').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -574,6 +581,56 @@ function fond(lat, lon){
 }
 const txtSonde = z => { const p = Math.abs(z), e = Math.floor(p), d = Math.round((p - e) * 10) % 10;
   return z > 0 ? `<u>${e}<sub>${d}</sub></u>` : `${e}<sub>${d}</sub>`; };   // souligné = découvre (comme sur les cartes)
+// ---------- Noms (OSM) et zones de mouillage (ZMEL DDTM 56, OpenSeaMap) ----------
+let GEO = null, occupe = [];
+const zones = L.layerGroup();
+const SYMB = {
+  port: '<svg viewBox="0 0 24 24" fill="none" stroke="#0b5fa5" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21M5 13a7 7 0 0 0 14 0M8 11h8"/></svg>',
+  phare: '<svg viewBox="0 0 24 24"><path d="M12 2l2.2 6.8H21l-5.5 4 2.1 6.7L12 15.4 6.4 19.5l2.1-6.7L3 8.8h6.8z" fill="#c026d3" stroke="#fff" stroke-width="1"/></svg>',
+  amer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#fff" stroke="#6b21a8" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="#6b21a8"/></svg>'};
+const ANCRE = '<svg viewBox="0 0 24 24" fill="none" stroke="#0b5fa5" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="5" r="2.3"/><path d="M12 7.5V21M5 13a7 7 0 0 0 14 0"/></svg>';
+const ZMIN = {ville:10, ile:11, port:12, village:12, phare:12, amer:13, ilot:14}, ORDRE = ['ville','ile','port','phare','village','amer','ilot'];
+const mesure = document.createElement('canvas').getContext('2d');
+const chevauche = r => occupe.some(o => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]);
+async function chargerGeo(){
+  if (GEO) return;
+  try { GEO = await (await fetch('data/geo.json')).json(); } catch(e) { return; }
+  const rendu = L.canvas({padding:.3});
+  const fdate = d => d ? new Date(d).toLocaleDateString('fr-FR') : '';
+  GEO.zmel.forEach(z => zones.addLayer(L.polygon(z.g, {renderer:rendu, color:'#ea580c', weight:1.2, dashArray:'4 3', fillColor:'#fb923c', fillOpacity:.15})
+    .bindPopup(`<div class="fondpop"><b class="titre">Zone de corps-morts (ZMEL)</b>${z.p.commune}${z.p.lieu ? ' – ' + z.p.lieu : ''}<br>${z.p.type}${z.p.places && z.p.places !== '0' ? ` · ${z.p.places} places (toute la ZMEL)` : ''}
+      <small>Mouillages organisés par la commune (bouées) : la place se demande à la capitainerie ou à la mairie. Mouiller sur son ancre à l'intérieur est en général interdit${z.p.police ? ` : <a href="${z.p.police}" target="_blank" rel="noopener">voir l'arrêté de police</a>` : ''}.${z.p.fin ? ` Autorisation jusqu'au ${fdate(z.p.fin)}.` : ''} Source : DDTM du Morbihan.</small></div>`, {className:'pop', closeButton:false})));
+  GEO.interdits.forEach(z => z.g.length > 2 && zones.addLayer(L.polygon(z.g, {renderer:rendu, color:'#dc2626', weight:1.5, dashArray:'6 4', fillColor:'#ef4444', fillOpacity:.12})
+    .bindPopup(`<div class="fondpop"><b class="titre">Mouillage interdit</b>${z.n}<small>Source : OpenSeaMap (indicatif, vérifie sur la carte marine).</small></div>`, {className:'pop', closeButton:false})));
+  GEO.mouillages.forEach(z => { const c = z.g.length > 2 ? L.polygon(z.g).getBounds().getCenter() : z.g[0];
+    if (z.g.length > 2) zones.addLayer(L.polygon(z.g, {renderer:rendu, color:'#0b5fa5', weight:1, dashArray:'2 3', fillOpacity:.05}));
+    zones.addLayer(L.marker(c, {icon:L.divIcon({className:'', iconSize:null, html:`<div class="ancre">${ANCRE}</div>`})})
+      .bindPopup(`<div class="fondpop"><b class="titre">Mouillage forain${z.n ? ' – ' + z.n : ''}</b><small>Indiqué sur OpenSeaMap (carte collaborative) : indicatif. Vérifie la tenue, l'abri selon le vent et la réglementation locale.</small></div>`, {className:'pop', closeButton:false})); });
+  majZoneMouil();
+}
+function majZoneMouil(){   // zones affichées à partir du zoom 12 (illisibles en vue large)
+  const vis = map.getZoom() >= 12;
+  if (vis && !calqueMouil.hasLayer(zones)) calqueMouil.addLayer(zones); else if (!vis && calqueMouil.hasLayer(zones)) calqueMouil.removeLayer(zones);
+}
+function dessinerNoms(){
+  calqueNoms.clearLayers(); occupe = [];
+  if (!GEO || !map.hasLayer(calqueNoms)) return;
+  const z = map.getZoom(), b = map.getBounds().pad(0.05), tz = map.getSize();
+  // zones déjà prises : barres du haut et du bas
+  occupe.push([0, 0, tz.x, Math.min(150, tz.y * .22)], [0, tz.y - Math.min(170, tz.y * .28), tz.x, tz.y]);
+  const liste = GEO.lieux.filter(l => z >= ZMIN[l.t] && b.contains([l.la, l.lo])).sort((a, c) => ORDRE.indexOf(a.t) - ORDRE.indexOf(c.t));
+  let n = 0;
+  for (const l of liste) {
+    if (n > 120) break;
+    const taille = l.t === 'ville' ? 14 : l.t === 'amer' || l.t === 'phare' || l.t === 'ilot' ? 11 : 12;
+    mesure.font = `700 ${taille}px Inter, sans-serif`;
+    const nom = l.t === 'ile' ? l.n.toUpperCase() : l.n, w = mesure.measureText(nom).width + (SYMB[l.t] ? 16 : 0) + 6, h = taille + 6;
+    const p = map.latLngToContainerPoint([l.la, l.lo]), r = [p.x - w/2, p.y - h/2, p.x + w/2, p.y + h/2];
+    if (chevauche(r)) continue;
+    occupe.push(r); n++;
+    calqueNoms.addLayer(L.marker([l.la, l.lo], {interactive:false, icon:L.divIcon({className:'', iconSize:null, iconAnchor:[0,0], html:`<div class="nom ${l.t}">${SYMB[l.t] || ''}<span>${nom}</span></div>`})}));
+  }
+}
 function dessinerSondes(){
   calqueSondes.clearLayers();
   if (!S || !map.hasLayer(calqueSondes) || map.getZoom() < 13) return;
@@ -591,12 +648,14 @@ function dessinerSondes(){
     }
     if (best === null || best > 53) continue;              // terre (au-dessus de l'estran) : pas de sonde
     const p = [S.nord - (bl + 0.5) * S.pas_lat, S.ouest + (bc + 0.5) * S.pas_lon];
+    const q = map.latLngToContainerPoint(p); if (chevauche([q.x - 14, q.y - 9, q.x + 14, q.y + 9])) continue;   // pas sur un nom
     calqueSondes.addLayer(L.marker(p, {interactive:false, icon:L.divIcon({className:'', html:`<span class="sonde">${txtSonde(best/10)}</span>`, iconSize:null, iconAnchor:[0,0]})}));
     n++;
   }
 }
-map.on('zoomend moveend overlayadd', () => dessinerSondes());
-chargerSondes().then(dessinerSondes);
+const textes = () => { dessinerNoms(); dessinerSondes(); majZoneMouil(); };
+map.on('zoomend moveend overlayadd overlayremove', textes);
+Promise.all([chargerSondes(), chargerGeo()]).then(textes);
 
 // Toucher la carte : profondeur à cet endroit + hauteur d'eau prévue
 const repere = L.marker([0, 0], {interactive:false, icon:L.divIcon({className:'', iconSize:[22, 26], iconAnchor:[3, 25],
