@@ -360,7 +360,7 @@ function majFrise(centrer){
   $('frise').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.i === idx));
   $('jours').querySelectorAll('button').forEach(b => b.classList.toggle('on', temps[idx] && temps[idx].startsWith(b.dataset.j)));
   const b = $('frise').querySelector('button.on'), fr = $('frise');
-  if (b && centrer) fr.scrollTo({left: b.offsetLeft - fr.offsetLeft - fr.clientWidth / 2 + b.offsetWidth / 2, behavior:'smooth'});
+  if (b && centrer) fr.scrollTo({left: b.offsetLeft - fr.offsetLeft - fr.clientWidth / 2 + b.offsetWidth / 2});
 }
 // Jour : saute à la même heure ce jour-là (ou la plus proche disponible)
 $('jours').addEventListener('click', e => {
