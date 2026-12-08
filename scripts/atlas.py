@@ -38,6 +38,9 @@ for pack in PACKS:
         V = np.ma.filled(ds.variables["V"][:, pas, 0, ::k, ::k].astype(float), np.nan)
         U[np.abs(U) > 50] = np.nan; V[np.abs(V) > 50] = np.nan
         la, lo = lat[::k], lon[::k]
+        if pack == "GASCOGNE":                                         # on ne garde que la Bretagne Sud
+            hors = (la[:, None] < 46.8) | (lo[None, :] < -6.0) | (lo[None, :] > -1.9)
+            U[..., hors] = np.nan; V[..., hors] = np.nan
         ok = ~np.isnan(U).all(axis=(0, 1))
         ys, xs = np.where(ok)
         if not len(ys): print("  vide", nom); continue
