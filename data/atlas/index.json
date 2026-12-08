@@ -1,0 +1,131 @@
+{
+"source": "Shom \u2013 Atlas de courants de mar\u00e9e 2D (Licence Ouverte 2.0)",
+"zones": [
+{
+"fichier": "ATLASDYN-SURF_TELEMAC3D-SURF_R1111110_RADE-BREST-560-100M-5min.bin",
+"res": 200,
+"ref": "brest",
+"type": "PM",
+"coef": [
+45,
+95
+],
+"heures": 13,
+"ny": 90,
+"nx": 138,
+"lat0": 48.248,
+"dlat": 0.0018009,
+"lon0": -4.625832,
+"dlon": 0.002702,
+"echelle": 0.05
+},
+{
+"fichier": "R1124100_ROSCOFF-563-250M-30min.bin",
+"res": 250,
+"ref": "roscoff",
+"type": "PM",
+"coef": [
+45,
+95
+],
+"heures": 13,
+"ny": 73,
+"nx": 95,
+"lat0": 48.629,
+"dlat": 0.002,
+"lon0": -4.1,
+"dlon": 0.004,
+"echelle": 0.05
+},
+{
+"fichier": "R1123000_GOLFE-NORM-BRET-562-500M-1h.bin",
+"res": 500,
+"ref": "saint-malo",
+"type": "PM",
+"coef": [
+45,
+95
+],
+"heures": 13,
+"ny": 346,
+"nx": 299,
+"lat0": 48.549949,
+"dlat": 0.0044957,
+"lon0": -3.496892,
+"dlon": 0.0068919,
+"echelle": 0.05
+},
+{
+"fichier": "R1124000_ABERS-563-500M-30min.bin",
+"res": 500,
+"ref": "roscoff",
+"type": "PM",
+"coef": [
+45,
+95
+],
+"heures": 13,
+"ny": 324,
+"nx": 106,
+"lat0": 48.649,
+"dlat": 0.004,
+"lon0": -4.221,
+"dlon": 0.006,
+"echelle": 0.05
+},
+{
+"fichier": "ATLASDYN-SURF_TELEMAC3D-SURF_R1111000_FINISTERE-560-500M-5min.bin",
+"res": 500,
+"ref": "brest",
+"type": "PM",
+"coef": [
+45,
+95
+],
+"heures": 13,
+"ny": 281,
+"nx": 200,
+"lat0": 47.634228,
+"dlat": 0.0044984,
+"lon0": -5.559756,
+"dlon": 0.0067408,
+"echelle": 0.05
+},
+{
+"fichier": "ATLASDYN-SURF_TELEMAC3D-SURF_R1111100_IROISE-560-250M-5min.bin",
+"res": 500,
+"ref": "brest",
+"type": "PM",
+"coef": [
+45,
+95
+],
+"heures": 13,
+"ny": 214,
+"nx": 170,
+"lat0": 47.737691,
+"dlat": 0.0044984,
+"lon0": -5.363781,
+"dlon": 0.0067577,
+"echelle": 0.05
+},
+{
+"fichier": "R1110000_GASCOGNE-565-2KM-30min.bin",
+"res": 2000,
+"ref": "concarneau",
+"type": "PM",
+"coef": [
+45,
+95
+],
+"heures": 13,
+"ny": 290,
+"nx": 259,
+"lat0": 43.3071,
+"dlat": 0.018,
+"lon0": -7.75917,
+"dlon": 0.02584,
+"echelle": 0.05
+}
+]
+}
