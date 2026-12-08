@@ -532,7 +532,7 @@ map.on('click', async e => {
       html += ligne(`+ Hauteur de marée à ${h}h`, `+ ${f(eau.h,1)} m`);
       html += ligne(`= Eau à cet endroit à ${h}h`, dispo > 0 ? `≈ ${f(dispo,1)} m` : 'à sec', 'total');
     }
-    html += `</table><small>Le zéro des cartes ≈ la plus basse mer possible (coef. 120) : la sonde est donc le minimum d'eau qu'on y trouve. Retire ton tirant d'eau et garde une marge. Fond le moins profond d'un carré d'environ 60 × 90 m ; données Shom non destinées à la navigation.</small>`;
+    html += `</table>`;
   }
   L.popup({className:'pop', closeButton:false, maxWidth:300}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`).openOn(map);
 });
