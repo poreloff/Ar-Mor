@@ -55,6 +55,10 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .pop .leaflet-popup-content-wrapper{background:var(--glass);backdrop-filter:blur(10px);color:#e2e8f0;border:1px solid var(--line);border-radius:14px}
 .pop .leaflet-popup-tip{background:#0b1626}.pop .leaflet-popup-content{margin:10px 12px;font:13px/1.5 Inter,system-ui}
 .sonde{font:italic 600 13px Georgia,serif;color:#1e293b;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block;text-shadow:0 0 3px #fff,0 0 3px #fff}.sonde sub{font-size:9px}
+.fondpop{width:min(280px,76vw);font:13px/1.4 Inter,system-ui;color:#e2e8f0}.fondpop .titre{display:block;font-size:14px;color:#fff;margin-bottom:6px}
+.fondpop .calc{width:100%;border-collapse:collapse}.fondpop td{padding:3px 0;vertical-align:top;color:#e2e8f0;font-size:13px}.fondpop td+td{text-align:right;font-weight:800;color:#fff;white-space:nowrap;padding-left:10px}
+.fondpop tr.total td{border-top:1px solid var(--line);padding-top:6px;font-size:15px;color:#fff;font-weight:800}
+.fondpop small{display:block;opacity:.7;margin-top:8px}
 .det small{display:block;opacity:.7;margin-top:4px;white-space:normal;max-width:260px}
 .det div{display:flex;align-items:center;gap:6px;white-space:nowrap}.det b{color:#fff}
 .tag{display:inline-flex;align-items:center;gap:4px;margin-right:6px;font-weight:700}.tag svg{width:16px;height:16px}
@@ -519,16 +523,18 @@ map.on('click', async e => {
   if (z === null) html = 'Pas de donnée de fond ici (hors zone Morbihan).';
   else if (z > 5.3) html = 'À terre.';
   else {
-    const p = -z;
-    html = `<div><b>${z > 0 ? 'Découvre de ' + f(z,1) + ' m' : 'Fond : ' + f(p,1) + ' m'}</b> sous le niveau des plus basses mers (≈ basse mer coef. 120)</div>`;
+    const p = -z, h = new Date(temps[idx]).getHours();
+    const ligne = (l, v, cls='') => `<tr class="${cls}"><td>${l}</td><td>${v}</td></tr>`;
+    html = `<b class="titre">${z > 0 ? 'Estran : découvre à marée basse' : 'Profondeur à cet endroit'}</b><table class="calc">`;
+    html += ligne(z > 0 ? 'Hauteur du fond au-dessus du zéro des cartes' : 'Sonde (sous le zéro des cartes)', `${z > 0 ? '−' : ''}${f(Math.abs(z),1)} m`);
     if (eau) {
       const dispo = eau.h + p;
-      html += `<div>Hauteur d'eau prévue à ${new Date(temps[idx]).getHours()}h : <b>${f(eau.h,1)} m</b></div>
-        <div>Eau sous la surface : <b>${dispo > 0 ? '≈ ' + f(dispo,1) + ' m' : 'à sec'}</b> <small>(sans retirer ton tirant d'eau)</small></div>`;
+      html += ligne(`+ Hauteur de marée à ${h}h`, `+ ${f(eau.h,1)} m`);
+      html += ligne(`= Eau à cet endroit à ${h}h`, dispo > 0 ? `≈ ${f(dispo,1)} m` : 'à sec', 'total');
     }
-    html += `<small>Fond le moins profond dans un carré d’environ 60 × 90 m. Données Shom, non destinées à la navigation.</small>`;
+    html += `</table><small>Le zéro des cartes ≈ la plus basse mer possible (coef. 120) : la sonde est donc le minimum d'eau qu'on y trouve. Retire ton tirant d'eau et garde une marge. Fond le moins profond d'un carré d'environ 60 × 90 m ; données Shom non destinées à la navigation.</small>`;
   }
-  L.popup({className:'pop', closeButton:false}).setLatLng(e.latlng).setContent(`<div class="det">${html}</div>`).openOn(map);
+  L.popup({className:'pop', closeButton:false, maxWidth:300}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`).openOn(map);
 });
 
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
