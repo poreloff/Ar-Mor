@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Outils
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-gdal python3-scipy python3-numpy python3-pil p7zip-full > /dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gdal-bin python3-gdal python3-scipy python3-numpy python3-pil p7zip-full > /dev/null
       - name: Fabriquer les tuiles
         run: bash scripts/fonds.sh
       - name: Enregistrer

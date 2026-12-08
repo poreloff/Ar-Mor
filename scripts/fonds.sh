@@ -23,7 +23,7 @@ fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
   python3 scripts/sondes.py "$d/coupe.tif" "$nom"
   python3 scripts/lisser.py "$d/coupe.tif" "$d/flou.tif" "$sigma"
   gdalwarp -q -overwrite -t_srs EPSG:4326 -tr $res $res -r cubicspline -srcnodata -99999 -dstnodata -99999 \
-    -co TILED=YES -co COMPRESS=DEFLATE -co BIGTIFF=YES -wm 2000 "$d/flou.tif" "$d/lisse.tif"
+    -co TILED=YES -co COMPRESS=DEFLATE -co BIGTIFF=YES -wm 1500 "$d/flou.tif" "$d/lisse.tif"
   rm -f "$d/flou.tif" "$d/coupe.tif"
   python3 scripts/couleur_fonds.py "$d/lisse.tif" "$d/couleur.tif"; rm -f "$d/lisse.tif"
   gdal2tiles.py --xyz -z 8-$zmax -w none -r average --exclude --processes=4 "$d/couleur.tif" "$T/tuiles/$nom" > /dev/null
@@ -31,8 +31,8 @@ fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
 }
 rm -f data/sondes-*.bin data/sondes.bin; echo '[]' > data/sondes.json
 fabriquer facade "$BASE/MNT_ATL100m_HOMONIM_PBMA_4326_PACK_DL/prepackage/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA/file/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA.7z" 0.0002 1.0 14 oui
-fabriquer gnb "$BASE/MNT_COTIER_GNB_PAPI_SM_20m_PACK_DL/prepackage/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA/file/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA.7z" 0.000025 1.2 15
-fabriquer morbihan "$BASE/MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_4326_PACK_DL/prepackage/MNT_COTIER_MORBIHAN_TANDEM_PBMA/file/MNT_COTIER_MORBIHAN_TANDEM_PBMA.7z" 0.000025 1.2 15
+fabriquer gnb "$BASE/MNT_COTIER_GNB_PAPI_SM_20m_PACK_DL/prepackage/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA/file/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA.7z" 0.00005 1.2 15
+fabriquer morbihan "$BASE/MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_4326_PACK_DL/prepackage/MNT_COTIER_MORBIHAN_TANDEM_PBMA/file/MNT_COTIER_MORBIHAN_TANDEM_PBMA.7z" 0.00005 1.2 15
 rm -rf tiles/fonds; mkdir -p tiles/fonds
 python3 scripts/fusion_tuiles.py tiles/fonds "$T/tuiles/facade" "$T/tuiles/gnb" "$T/tuiles/morbihan"
 du -sh tiles/fonds; find tiles/fonds -name '*.png' | wc -l; ls -la data/sondes*
