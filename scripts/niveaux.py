@@ -20,7 +20,13 @@ def get(url):
 
 
 def spot(la, lo):
-    txt = get(f"https://services.data.shom.fr/oceano/render/text?duration=7&delta-date=0&lon={lo}&lat={la}&utc=0&lang=fr")
+    txt = get(f"https://services.data.shom.fr/oceano/render/text?duration=4&delta-date=0&lon={lo}&lat={la}&utc=0&lang=fr")
+    # au-delà de 4 jours : essai de la suite (le service n'accepte que 4 jours par demande)
+    for dd in (4,):
+        try:
+            txt += "\n" + get(f"https://services.data.shom.fr/oceano/render/text?duration=3&delta-date={dd}&lon={lo}&lat={la}&utc=0&lang=fr")
+        except Exception as e:
+            print("  suite indisponible", dd, e)
     zh = json.loads(get(f"https://services.data.shom.fr/oceano/data/verticalRef?lon={lo}&lat={la}&dstRef=ZH2"))
     h, s = {}, {}
     sources = {}
