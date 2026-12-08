@@ -29,7 +29,7 @@ jobs:
         run: |
           git config user.name "fonds-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add -A tiles/fonds data/sondes*
+          git add -A tiles/fonds data
           git diff --cached --quiet && exit 0
           git commit -q -m "Tuiles fonds marins Bretagne (MNT Shom, PBMA)"
           for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 10; done
