@@ -1,0 +1,36 @@
+name: Sondes (profondeurs)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/sondes.py
+      - .github/workflows/sondes.yml
+
+permissions:
+  contents: write
+
+jobs:
+  sondes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-gdal python3-numpy p7zip-full > /dev/null
+      - name: Calculer les sondes
+        run: |
+          T=$(mktemp -d)
+          curl -fsSL -A "meteo-nav-perso/1.0 (github.com/poreloff/Ar-Mor)" -o "$T/mnt.7z" "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_4326_PACK_DL/prepackage/MNT_COTIER_MORBIHAN_TANDEM_PBMA/file/MNT_COTIER_MORBIHAN_TANDEM_PBMA.7z"
+          7z x -y -o"$T/mnt" "$T/mnt.7z" > /dev/null
+          mkdir -p data
+          /usr/bin/python3 scripts/sondes.py "$(find "$T/mnt" -iname '*.asc' | head -1)"
+      - name: Enregistrer
+        run: |
+          git config user.name "sondes-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/sondes.bin data/sondes.json
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Sondes (MNT Shom Morbihan, PBMA)"
+          for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 10; done
+          exit 1

@@ -54,6 +54,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .puce .dm{display:flex;margin-left:1px;opacity:.9}.puce .dm svg{width:13px;height:13px}
 .pop .leaflet-popup-content-wrapper{background:var(--glass);backdrop-filter:blur(10px);color:#e2e8f0;border:1px solid var(--line);border-radius:14px}
 .pop .leaflet-popup-tip{background:#0b1626}.pop .leaflet-popup-content{margin:10px 12px;font:13px/1.5 Inter,system-ui}
+.sonde{font:italic 600 13px Georgia,serif;color:#1e293b;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block;text-shadow:0 0 3px #fff,0 0 3px #fff}.sonde sub{font-size:9px}
+.det small{display:block;opacity:.7;margin-top:4px;white-space:normal;max-width:260px}
 .det div{display:flex;align-items:center;gap:6px;white-space:nowrap}.det b{color:#fff}
 .tag{display:inline-flex;align-items:center;gap:4px;margin-right:6px;font-weight:700}.tag svg{width:16px;height:16px}
 .pal{display:flex;gap:10px;flex-wrap:wrap}.pal i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
@@ -144,7 +146,8 @@ const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png
 let spot = SPOTS[1];
 try { const s = localStorage.getItem('spot'); if (SPOTS.find(x=>x.id===s)) spot = SPOTS.find(x=>x.id===s); } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali, osmSea]}).setView(spot.centre, spot.zoom);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const calqueSondes = L.layerGroup().addTo(map);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
@@ -394,6 +397,69 @@ $('btnMaree').onclick = ouvrirMaree;
 $('eau').onclick = ouvrirMaree;
 $('btnLeg').onclick = () => { $('leg').hidden = !$('leg').hidden; };
 $('fermer').onclick = () => $('panel').classList.remove('open');
+// ---------- Sondes : profondeur sous les plus basses mers (≈ basse mer coef. 120) ----------
+let S = null, Sv = null;
+async function chargerSondes(){
+  if (S) return;
+  try {
+    const [m, b] = await Promise.all([fetch('data/sondes.json').then(r => r.json()), fetch('data/sondes.bin').then(r => r.arrayBuffer())]);
+    S = m; Sv = new Int16Array(b);
+  } catch(e) {}
+}
+// Altitude du fond en mètres / PBMA (négatif = sous l'eau), ou null
+function fond(lat, lon){
+  if (!S) return null;
+  const c = Math.floor((lon - S.ouest) / S.pas_lon), l = Math.floor((S.nord - lat) / S.pas_lat);
+  if (c < 0 || l < 0 || c >= S.colonnes || l >= S.lignes) return null;
+  const v = Sv[l * S.colonnes + c];
+  return v === -32768 ? null : v / 10;
+}
+const txtSonde = z => { const p = Math.abs(z), e = Math.floor(p), d = Math.round((p - e) * 10) % 10;
+  return z > 0 ? `<u>${e}<sub>${d}</sub></u>` : `${e}<sub>${d}</sub>`; };   // souligné = découvre (comme sur les cartes)
+function dessinerSondes(){
+  calqueSondes.clearLayers();
+  if (!S || !map.hasLayer(calqueSondes) || map.getZoom() < 13) return;
+  const b = map.getBounds(), z = map.getZoom();
+  const pxCase = map.latLngToContainerPoint([b.getNorth(), b.getWest() + S.pas_lon]).x - map.latLngToContainerPoint([b.getNorth(), b.getWest()]).x;
+  const pas = Math.max(1, Math.ceil(44 / Math.max(pxCase, 1)));
+  const c0 = Math.max(0, Math.floor((b.getWest() - S.ouest) / S.pas_lon)), c1 = Math.min(S.colonnes - 1, Math.floor((b.getEast() - S.ouest) / S.pas_lon));
+  const l0 = Math.max(0, Math.floor((S.nord - b.getNorth()) / S.pas_lat)), l1 = Math.min(S.lignes - 1, Math.floor((S.nord - b.getSouth()) / S.pas_lat));
+  let n = 0;
+  for (let l = l0 - l0 % pas; l <= l1 && n < 400; l += pas) for (let c = c0 - c0 % pas; c <= c1 && n < 400; c += pas) {
+    let best = null, bl = 0, bc = 0;                       // le moins profond du bloc
+    for (let i = l; i < Math.min(l + pas, S.lignes); i++) for (let j = c; j < Math.min(c + pas, S.colonnes); j++) {
+      const v = Sv[i * S.colonnes + j]; if (v === -32768) continue;
+      if (best === null || v > best) { best = v; bl = i; bc = j; }
+    }
+    if (best === null || best > 53) continue;              // terre (au-dessus de l'estran) : pas de sonde
+    const p = [S.nord - (bl + 0.5) * S.pas_lat, S.ouest + (bc + 0.5) * S.pas_lon];
+    calqueSondes.addLayer(L.marker(p, {interactive:false, icon:L.divIcon({className:'', html:`<span class="sonde">${txtSonde(best/10)}</span>`, iconSize:null, iconAnchor:[0,0]})}));
+    n++;
+  }
+}
+map.on('zoomend moveend overlayadd', () => dessinerSondes());
+chargerSondes().then(dessinerSondes);
+
+// Toucher la carte : profondeur à cet endroit + hauteur d'eau prévue
+map.on('click', async e => {
+  await chargerSondes();
+  const z = fond(e.latlng.lat, e.latlng.lng), eau = eauPres(temps[idx]);
+  let html;
+  if (z === null) html = 'Pas de donnée de fond ici (hors zone Morbihan).';
+  else if (z > 5.3) html = 'À terre.';
+  else {
+    const p = -z;
+    html = `<div><b>${z > 0 ? 'Découvre de ' + f(z,1) + ' m' : 'Fond : ' + f(p,1) + ' m'}</b> sous le niveau des plus basses mers (≈ basse mer coef. 120)</div>`;
+    if (eau) {
+      const dispo = eau.h + p;
+      html += `<div>Hauteur d'eau prévue à ${new Date(temps[idx]).getHours()}h : <b>${f(eau.h,1)} m</b></div>
+        <div>Eau sous la surface : <b>${dispo > 0 ? '≈ ' + f(dispo,1) + ' m' : 'à sec'}</b> <small>(sans retirer ton tirant d'eau)</small></div>`;
+    }
+    html += `<small>Fond le moins profond dans un carré d'environ 120 × 180 m. Données Shom, non destinées à la navigation.</small>`;
+  }
+  L.popup({className:'pop', closeButton:false}).setLatLng(e.latlng).setContent(`<div class="det">${html}</div>`).openOn(map);
+});
+
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
 // La carte peut démarrer dans un cadre de taille nulle (onglet caché) : on la recale dès que la taille change
 new ResizeObserver(() => map.invalidateSize()).observe($('map'));
