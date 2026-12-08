@@ -70,7 +70,12 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #panel{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:75vh;overflow:auto;background:#fff;color:#0a1a2a;border-radius:16px 16px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0005;transform:translateY(110%);transition:transform .25s}
 #panel.open{transform:none}
 #panel h3{margin:0 0 8px;font-size:17px;display:flex;justify-content:space-between;align-items:center}
-#panel iframe{border:0;width:100%;height:420px;pointer-events:none;border-radius:12px;background:#fff}
+#courbe{user-select:none}#courbe .nav{display:flex;align-items:center;justify-content:space-between;margin:4px 0}
+#courbe .nav button{border:1px solid #cbd5e1;background:#fff;border-radius:10px;width:44px;height:38px;font:700 18px Inter,system-ui;color:#0a1a2a;cursor:pointer}
+#courbe .nav button:disabled{opacity:.3}#courbe .nav b{font-size:15px;text-transform:capitalize}
+#courbe svg{width:100%;height:auto;touch-action:pan-y;display:block;background:#f4f8fb;border-radius:12px}
+#courbe .lu{text-align:center;font:700 16px Inter,system-ui;margin:6px 0 2px;min-height:22px}
+#courbe .ext{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:13px;margin-top:6px}
 .eau{display:flex;align-items:center;gap:6px;cursor:pointer;font:inherit;font-size:13px}.eau svg{width:18px;height:18px}.eau b{color:#fff}
 .eaudet{background:#eef6fb;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.45}.eaudet small{color:#5a6b7d}
 #panel .note{font-size:12px;color:#5a6b7d;margin:6px 0 0}
@@ -136,8 +141,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="panel">
   <h3><span id="ptitre">Marée</span><button class="btn" id="fermer">Fermer</button></h3>
   <div id="eaudet"></div>
-  <iframe id="shom" title="Horaires de marée SHOM" tabindex="-1"></iframe>
-  <p class="note">Tableau officiel du SHOM, en lecture seule : fais glisser pour défiler. Pour le détail heure par heure, utilise le lien ci-dessous.</p>
+  <div id="courbe"></div>
+  <p class="note">Fais glisser le doigt sur la courbe pour lire la hauteur d'eau à chaque instant ; ‹ › pour changer de jour.</p>
   <div id="liens"></div>
   <p style="font-size:12px;color:#5a6b7d">Vent/pression : Météo-France AROME/ARPEGE. Mer : MFWAM. Courant : Ifremer MARC MARS2D Bretagne Sud (maille 250 m, licence ouverte), sinon SMOC (maille ~8 km, non fiable près des côtes). Données Open-Meteo. Fonds : couches publiques © Shom (non certifiées pour la navigation), © OpenSeaMap, © OpenStreetMap.</p>
 </div>
@@ -161,12 +166,12 @@ const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZo
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
 // plus basses mers astronomiques (≈ basse mer coef. 120). Jaune = terre, vert = estran, bleus puis blanc = profond.
 const prof = L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:15, maxZoom:18, attribution:'Fonds © Shom (MNT TANDEM, réf. PBMA)'});
-const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS'); bali.options.minZoom = 12; // illisible en vue large
-const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS');
+const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS', 17); bali.options.minZoom = 12; // illisible en vue large
+const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali, osmSea]}).setView(spot.centre, spot.zoom);
+const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
 const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
@@ -359,7 +364,7 @@ function dessiner(){
     if (!chips.length || vus.has(cle)) return;
     vus.add(cle);
     calque.addLayer(L.marker(p, {icon:L.divIcon({className:'', html:`<div class="puce">${chips.join('')}</div>`, iconSize:null, iconAnchor:[0,0]})})
-      .bindPopup(`<div class="det">${det.join('')}</div>`, {closeButton:false, className:'pop'}));
+      .on('click', () => L.popup({closeButton:false, className:'pop', offset:[0,-8]}).setLatLng(p).setContent(`<div class="det">${det.join('')}</div>`).openOn(map)));
   });
 
   // Hauteur d'eau Shom au port le plus proche
@@ -400,10 +405,47 @@ function texteEau(){
   ${m ? `<br>Mesurée au marégraphe du Crouesty à ${hm.getHours()}h${String(hm.getMinutes()).padStart(2,'0')} : <b>${f(m.h,2)} m</b>.` : ''}
   <br><small>Prévision Shom (modèle TOLOSA, surcote comprise)${e.biais ? `, recalée de ${e.biais > 0 ? '+' : ''}${f(e.biais,2)} m d'après les mesures du marégraphe des 6 dernières heures` : ', convertie au zéro des cartes à ±0,4 m près'}.</small></div>`;
 }
+// Courbe de marée d'une journée (prévision Shom recalée), lecture au doigt
+let jourCourbe = null;
+function dessinerCourbe(tCurseur){
+  const e = eauPres(temps[idx]), box = $('courbe');
+  if (!e) { box.innerHTML = '<p>Hauteurs d\'eau indisponibles pour ce secteur.</p>'; return; }
+  const sp = e.sp, b = e.biais || 0, jours = [...new Set(Object.keys(sp.hauteur).map(k => k.slice(0, 10)))];
+  if (!jours.includes(jourCourbe)) jourCourbe = jours[0];
+  const j = jours.indexOf(jourCourbe), d0 = new Date(jourCourbe + 'T00:00').getTime(), d1 = d0 + 24 * 3600e3;
+  const pts = []; for (let m = 0; m <= 24 * 60; m += 15) { const h = prevue(sp, d0 + m * 60e3); if (h != null) pts.push([m / 60, h + b]); }
+  const W = 360, H = 170, g = 26, hmax = 6, X = x => g + x / 24 * (W - g - 6), Y = y => H - 18 - y / hmax * (H - 30);
+  let svg = `<svg viewBox="0 0 ${W} ${H}">`;
+  for (let y = 0; y <= hmax; y++) svg += `<line x1="${g}" x2="${W-6}" y1="${Y(y)}" y2="${Y(y)}" stroke="#dbe5ee"/><text x="${g-4}" y="${Y(y)+3}" font-size="9" text-anchor="end" fill="#5a6b7d">${y}</text>`;
+  for (let x = 0; x <= 24; x += 3) svg += `<line x1="${X(x)}" x2="${X(x)}" y1="${Y(hmax)}" y2="${Y(0)}" stroke="#e7eef4"/><text x="${X(x)}" y="${H-5}" font-size="9" text-anchor="middle" fill="#5a6b7d">${x}h</text>`;
+  if (pts.length) {
+    const l = pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
+    svg += `<polygon points="${X(pts[0][0])},${Y(0)} ${l} ${X(pts[pts.length-1][0])},${Y(0)}" fill="#38bdf8" fill-opacity=".35"/><polyline points="${l}" fill="none" stroke="#0284c7" stroke-width="2"/>`;
+  }
+  const now = Date.now(); if (now > d0 && now < d1) svg += `<line x1="${X((now-d0)/3600e3)}" x2="${X((now-d0)/3600e3)}" y1="${Y(hmax)}" y2="${Y(0)}" stroke="#f87171" stroke-dasharray="3 3"/>`;
+  svg += `<g id="curseur"></g></svg>`;
+  const hh = t => { const x = new Date(t); return `${x.getHours()}h${String(x.getMinutes()).padStart(2,'0')}`; };
+  const ex = extremes(sp).filter(x => x.t >= d0 && x.t < d1).map(x => { const c = x.pm ? coefAutour(x.t) : null;
+    return `<span><b>${x.pm ? 'PM' : 'BM'} ${hh(x.t)}</b> ${f(x.h + b, 1)} m${c ? ` · coef ${c}` : ''}</span>`; }).join('');
+  const dj = new Date(d0);
+  box.innerHTML = `<div class="nav"><button id="jPrec" ${j ? '' : 'disabled'}>‹</button><b>${dj.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'})}</b><button id="jSuiv" ${j < jours.length - 1 ? '' : 'disabled'}>›</button></div>
+    <div class="lu" id="lu"></div>${svg}<div class="ext">${ex}</div>`;
+  $('jPrec').onclick = () => { jourCourbe = jours[j - 1]; dessinerCourbe(); };
+  $('jSuiv').onclick = () => { jourCourbe = jours[j + 1]; dessinerCourbe(); };
+  const el = box.querySelector('svg');
+  const lire = t => { const h = prevue(sp, t); if (h == null) return; const x = X((t - d0) / 3600e3), y = Y(h + b);
+    el.querySelector('#curseur').innerHTML = `<line x1="${x}" x2="${x}" y1="${Y(hmax)}" y2="${Y(0)}" stroke="#0a1a2a" stroke-width="1"/><circle cx="${x}" cy="${y}" r="4.5" fill="#fbbf24" stroke="#0a1a2a"/>`;
+    $('lu').textContent = `${hh(t)} : ${f(h + b, 2)} m d'eau au-dessus du zéro des cartes`; };
+  const depuis = ev => { const r = el.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W;
+    lire(d0 + Math.max(0, Math.min(24, (x - g) / (W - g - 6) * 24)) * 3600e3); };
+  el.addEventListener('pointerdown', ev => { el.setPointerCapture(ev.pointerId); depuis(ev); });
+  el.addEventListener('pointermove', ev => { if (ev.buttons || ev.pointerType === 'mouse') depuis(ev); });
+  lire(tCurseur && tCurseur >= d0 && tCurseur < d1 ? tCurseur : (now > d0 && now < d1 ? now : d0 + 12 * 3600e3));
+}
 function ouvrirMaree(){
   const s = spotProche();
-  $('ptitre').textContent = 'Marée – ' + s.shomNom;
-  $('shom').srcdoc = `<!DOCTYPE html><html><body style="margin:0"><script src="https://services.data.shom.fr/hdm/vignette/grande/${s.shom}?locale=fr"><\/script></body></html>`;
+  $('ptitre').textContent = 'Marée – ' + ((eauPres(temps[idx]) || {}).sp || {nom: s.shomNom}).nom;
+  jourCourbe = temps[idx].slice(0, 10); dessinerCourbe(new Date(temps[idx]).getTime());
   $('eaudet').innerHTML = texteEau();
   $('liens').innerHTML = [
     ['Bulletin officiel Météo-France (BMS côte)', 'https://meteofrance.com/meteo-marine'],
@@ -447,7 +489,7 @@ function barometre(p, dp){
     <text y="12" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${ecart > 0 ? '+' : ''}${ecart}</text>
     <text y="22" text-anchor="middle" font-size="7" fill="#cbd5e1">${Math.round(p)} ${tend}</text></svg>`;
 }
-// Marée : pleine mer en haut, basse mer en bas ; montant à droite, descendant à gauche (6 heures-marée de chaque côté) ;
+// Marée : pleine mer en haut, basse mer en bas ; montant à gauche, descendant à droite (6 heures-marée de chaque côté) ;
 // le disque se remplit avec la hauteur d'eau ; coefficient au centre
 function extremes(sp){
   const k = Object.keys(sp.hauteur), v = k.map(t => sp.hauteur[t]), out = [];
@@ -475,7 +517,7 @@ function dessinerMaree(t){
   const av = ex.filter(x => x.t <= now).pop(), ap = ex.find(x => x.t > now);
   if (!av || !ap) return;
   const f0 = (now - av.t) / (ap.t - av.t), montant = !av.pm;
-  const ang = montant ? 180 * (1 - f0) : 360 - 180 * f0;          // 0° = haut (PM), 180° = bas (BM)
+  const ang = montant ? 180 + 180 * f0 : 180 * f0;                // sens horaire : montant à gauche, descendant à droite
   const lo = Math.min(av.h, ap.h), hi = Math.max(av.h, ap.h), rem = Math.max(0, Math.min(1, (e.h - lo) / (hi - lo || 1)));
   const R = 26, yEau = R - 2 * R * rem, coef = coefAutour(now);
   let g = ''; for (let k = 0; k < 12; k++) { const r = k * 30 * Math.PI / 180; g += `<line x1="${R*Math.sin(r)}" y1="${-R*Math.cos(r)}" x2="${(R-5)*Math.sin(r)}" y2="${-(R-5)*Math.cos(r)}" stroke="#e2e8f0" stroke-opacity=".55" stroke-width="1"/>`; }
@@ -531,7 +573,7 @@ function dessinerSondes(){
   if (!S || !map.hasLayer(calqueSondes) || map.getZoom() < 13) return;
   const b = map.getBounds(), z = map.getZoom();
   const pxCase = map.latLngToContainerPoint([b.getNorth(), b.getWest() + S.pas_lon]).x - map.latLngToContainerPoint([b.getNorth(), b.getWest()]).x;
-  const pas = Math.max(1, Math.ceil(44 / Math.max(pxCase, 1)));
+  const pas = Math.max(1, Math.ceil(62 / Math.max(pxCase, 1)));
   const c0 = Math.max(0, Math.floor((b.getWest() - S.ouest) / S.pas_lon)), c1 = Math.min(S.colonnes - 1, Math.floor((b.getEast() - S.ouest) / S.pas_lon));
   const l0 = Math.max(0, Math.floor((S.nord - b.getNorth()) / S.pas_lat)), l1 = Math.min(S.lignes - 1, Math.floor((S.nord - b.getSouth()) / S.pas_lat));
   let n = 0;
@@ -551,6 +593,9 @@ map.on('zoomend moveend overlayadd', () => dessinerSondes());
 chargerSondes().then(dessinerSondes);
 
 // Toucher la carte : profondeur à cet endroit + hauteur d'eau prévue
+const repere = L.marker([0, 0], {interactive:false, icon:L.divIcon({className:'', iconSize:[22, 26], iconAnchor:[3, 25],
+  html:'<svg width="22" height="26" viewBox="0 0 22 26"><path d="M3 25V2" stroke="#0b1626" stroke-width="2" stroke-linecap="round"/><path d="M4 2h15l-4 4.5 4 4.5H4z" fill="#f87171" stroke="#0b1626" stroke-width="1"/><circle cx="3" cy="25" r="2.2" fill="#fbbf24" stroke="#0b1626"/></svg>'})});
+let nClic = 0;
 map.on('click', async e => {
   await chargerSondes();
   const z = fond(e.latlng.lat, e.latlng.lng), eau = eauPres(temps[idx]);
@@ -569,7 +614,9 @@ map.on('click', async e => {
     }
     html += `</table>`;
   }
-  L.popup({className:'pop', closeButton:false, maxWidth:300}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`).openOn(map);
+  const n = ++nClic; repere.setLatLng(e.latlng).addTo(map);
+  L.popup({className:'pop', closeButton:false, maxWidth:300, offset:[0,-22]}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
+    .on('remove', () => { if (n === nClic) repere.remove(); }).openOn(map);
 });
 
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
