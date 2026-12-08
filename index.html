@@ -225,19 +225,28 @@ const cleLocale = d => { const p = n => String(n).padStart(2,'0'); return `${d.g
 let niv = null;
 async function chargerNiveaux(){
   if (niv) return;
-  try { const r = await fetch('data/niveaux.json', {cache:'no-cache'}); if (r.ok) niv = await r.json(); } catch(e){}
+  try { const r = await fetch('data/niveaux.json', {cache:'no-cache'}); if (r.ok) { niv = await r.json(); for (const [k, v] of Object.entries(niv.spots)) v.id = k; } } catch(e){}
 }
 // Marégraphe du Crouesty (réseau Shom, mesures à la minute, gratuites) : hauteur réelle et recalage de la prévision
 let maregraphe = null;   // {derniere:{t, h}, biais}
+// Marégraphe Shom du port le plus proche (mesures à la minute, gratuites) : hauteur réelle et recalage de la prévision
+function spotEau(){
+  if (!niv) return null;
+  const c = map.getCenter();
+  const sp = Object.values(niv.spots).reduce((a,b) => !a || map.distance(c,[b.lat,b.lon]) < map.distance(c,[a.lat,a.lon]) ? b : a, null);
+  return sp && map.distance(c, [sp.lat, sp.lon]) <= 40000 ? sp : null;
+}
 async function chargerMaregraphe(){
+  const sp = spotEau(); if (!sp || !sp.maregraphe) return;
+  if (maregraphe && maregraphe.spot === sp.id && Date.now() - maregraphe.charge < 10 * 60e3) return;
   try {
     const fin = new Date(), debut = new Date(fin - 6 * 3600e3), iso = d => d.toISOString().slice(0, 19) + 'Z';
-    const j = await (await fetch(`https://services.data.shom.fr/maregraphie/observation/json/185?sources=1&dtStart=${iso(debut)}&dtEnd=${iso(fin)}`)).json();
+    const j = await (await fetch(`https://services.data.shom.fr/maregraphie/observation/json/${sp.maregraphe}?sources=1&dtStart=${iso(debut)}&dtEnd=${iso(fin)}`)).json();
     const pts = j.data.map(d => ({t: new Date(d.timestamp.replace(/\//g, '-').replace(' ', 'T') + 'Z').getTime(), h: d.value})).filter(p => isFinite(p.h));
-    if (!pts.length) return;
-    const sp = niv && niv.spots.crouesty, ecarts = [];
-    if (sp) for (const p of pts.filter((_, i) => i % 10 === 0)) { const pr = prevue(sp, p.t); if (pr != null) ecarts.push(p.h - pr); }
-    maregraphe = {derniere: pts[pts.length - 1], biais: ecarts.length >= 6 ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : null};
+    if (!pts.length) { maregraphe = null; return; }
+    const ecarts = [];
+    for (const p of pts.filter((_, i) => i % 10 === 0)) { const pr = prevue(sp, p.t); if (pr != null) ecarts.push(p.h - pr); }
+    maregraphe = {spot:sp.id, nom:sp.nom, charge:Date.now(), derniere: pts[pts.length - 1], biais: ecarts.length >= 6 ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : null};
   } catch(e) { maregraphe = null; }
 }
 // Hauteur prévue (brute) à un instant donné, par interpolation entre les heures
@@ -250,14 +259,11 @@ function prevue(sp, ms){
   return 0.5 * (2*a + (b - z)*u + (2*z - 5*a + 4*b - c)*u*u + (3*a - z - 3*b + c)*u*u*u);
 }
 function eauPres(t){
-  if (!niv) return null;
-  const c = map.getCenter();
-  const sp = Object.entries(niv.spots).filter(([k]) => k !== 'brest').map(([, v]) => v).reduce((a,b) => !a || map.distance(c,[b.lat,b.lon]) < map.distance(c,[a.lat,a.lon]) ? b : a, null);
-  if (!sp || map.distance(c, [sp.lat, sp.lon]) > 40000) return null;
+  const sp = spotEau(); if (!sp) return null;
   const h = sp.hauteur[t]; if (h == null) return null;
   const k = Object.keys(sp.hauteur), i = k.indexOf(t), suiv = sp.hauteur[k[i+1]], prec = sp.hauteur[k[i-1]];
   const pente = suiv != null ? suiv - h : prec != null ? h - prec : 0;
-  const biais = sp === niv.spots.crouesty && maregraphe && maregraphe.biais != null ? maregraphe.biais : 0;
+  const biais = maregraphe && maregraphe.spot === sp.id && maregraphe.biais != null ? maregraphe.biais : 0;
   return {sp, h: h + biais, brute: h, biais, pente, surcote: sp.surcote[t]};
 }
 async function chargerMarc(){
@@ -460,10 +466,10 @@ function spotProche(){
 }
 function texteEau(){
   const e = eauPres(temps[idx]); if (!e) return '';
-  const m = maregraphe && maregraphe.derniere, hm = m ? new Date(m.t) : null;
+  const m = maregraphe && maregraphe.spot === e.sp.id && maregraphe.derniere, hm = m ? new Date(m.t) : null;
   return `<div class="eaudet"><b>Hauteur d'eau à ${e.sp.nom}, ${new Date(temps[idx]).getHours()}h : ${f(e.h,1)} m</b> au-dessus du zéro des cartes
   (${Math.abs(e.pente) < 0.05 ? 'étale' : e.pente > 0 ? 'mer montante' : 'mer descendante'}${e.surcote != null ? `, surcote ${e.surcote > 0 ? '+' : ''}${f(e.surcote,2)} m` : ''}).
-  ${m ? `<br>Mesurée au marégraphe du Crouesty à ${hm.getHours()}h${String(hm.getMinutes()).padStart(2,'0')} : <b>${f(m.h,2)} m</b>.` : ''}
+  ${m ? `<br>Mesurée au marégraphe de ${e.sp.nom} à ${hm.getHours()}h${String(hm.getMinutes()).padStart(2,'0')} : <b>${f(m.h,2)} m</b>.` : ''}
   <br><small>${(e.sp.astro || []).includes(temps[idx]) ? 'Au-delà de 4 jours : marée astronomique calculée à partir des mesures du marégraphe (sans effet de la météo), calée sur la prévision Shom. ' : ''}Prévision Shom (modèle TOLOSA, surcote comprise)${e.biais ? `, recalée de ${e.biais > 0 ? '+' : ''}${f(e.biais,2)} m d'après les mesures du marégraphe des 6 dernières heures` : ', convertie au zéro des cartes à ±0,4 m près'}.</small></div>`;
 }
 // Courbe de marée d'une journée (prévision Shom recalée), lecture au doigt
@@ -510,7 +516,7 @@ function ouvrirMaree(){
   $('eaudet').innerHTML = texteEau();
   $('liens').innerHTML = [
     ['Bulletin officiel Météo-France (BMS côte)', 'https://meteofrance.com/meteo-marine'],
-    ['Marées SHOM – ' + s.shomNom, 'https://maree.shom.fr/harbor/' + s.shom],
+    ['Annuaire des marées SHOM (officiel)', 'https://maree.shom.fr'],
     ['Courants de marée (data.shom.fr)', 'https://data.shom.fr']
   ].map(([t,u]) => `<a href="${u}" target="_blank" rel="noopener">${t} ›</a>`).join('');
   $('panel').classList.add('open');
@@ -649,7 +655,7 @@ async function chargerGeo(){
   const fdate = d => d ? new Date(d).toLocaleDateString('fr-FR') : '';
   GEO.zmel.forEach(z => zones.addLayer(L.polygon(z.g, {renderer:rendu, color:'#ea580c', weight:1.2, dashArray:'4 3', fillColor:'#fb923c', fillOpacity:.15})
     .bindPopup(`<div class="fondpop"><b class="titre">Zone de corps-morts (ZMEL)</b>${z.p.commune}${z.p.lieu ? ' – ' + z.p.lieu : ''}<br>${z.p.type}${z.p.places && z.p.places !== '0' ? ` · ${z.p.places} places (toute la ZMEL)` : ''}
-      <small>Mouillages organisés par la commune (bouées) : la place se demande à la capitainerie ou à la mairie. Mouiller sur son ancre à l'intérieur est en général interdit${z.p.police ? ` : <a href="${z.p.police}" target="_blank" rel="noopener">voir l'arrêté de police</a>` : ''}.${z.p.fin ? ` Autorisation jusqu'au ${fdate(z.p.fin)}.` : ''} Source : DDTM du Morbihan.</small></div>`, {className:'pop', closeButton:false})));
+      <small>Mouillages organisés par la commune (bouées) : la place se demande à la capitainerie ou à la mairie. Mouiller sur son ancre à l'intérieur est en général interdit${z.p.police ? ` : <a href="${z.p.police}" target="_blank" rel="noopener">voir l'arrêté de police</a>` : ''}.${z.p.fin ? ` Autorisation jusqu'au ${fdate(z.p.fin)}.` : ''} Source : DDTM.</small></div>`, {className:'pop', closeButton:false})));
   // Base officielle Shom « Réglementation – Navigation » : zones de mouillage de la carte marine et zones réglementées
   const dansZmel = c => GEO.zmel.some(z => (z.bb = z.bb || L.latLngBounds(z.g)).contains(c));
   const popShom = (t, x) => `<div class="fondpop"><b class="titre">${t}</b>${x}<small>Source : Shom, réglementation de la carte marine. Les arrêtés locaux (préfecture maritime, communes) peuvent ajouter des règles.</small></div>`;

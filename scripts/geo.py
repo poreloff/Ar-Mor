@@ -3,7 +3,7 @@
 - ZMEL (zones de mouillages et d'équipements légers autorisées par AOT) : DDTM du Morbihan (Licence Ouverte 2.0)"""
 import json, os, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile, glob
 
-BB = "47.15,-3.60,47.85,-2.20"          # Lorient – Quiberon – Belle-Île – golfe – Vilaine
+BB = "47.15,-5.25,48.95,-1.30"          # toute la Bretagne, de la Vilaine à la baie du Mont-Saint-Michel
 UA = {"User-Agent": "ar-mor-perso/1.0 (github.com/poreloff/Ar-Mor)"}
 SERVEURS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
             "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
@@ -86,30 +86,49 @@ def zones_osm():
     return anc, interdit
 
 
+ZMEL_SOURCES = [  # ZMEL autorisées publiées par les DDTM (Licence Ouverte 2.0)
+    ("Morbihan", "https://atom.geo-ide.developpement-durable.gouv.fr/atomArchive/GetResource?id=501680f5-9211-409c-bfaf-85e5e1ea58d6&dataType=dataset"),
+    ("Finistère", "https://atom.geo-ide.developpement-durable.gouv.fr/atomArchive/GetResource?id=9817f839-9523-45ff-b6bf-e124aefd9759&dataType=dataset"),
+]
+
+
+def champ(q, *noms):
+    for n in noms:
+        for k, v in q.items():
+            if k.lower() == n and v not in (None, ""): return v
+    return ""
+
+
 def zmel():
-    url = "https://atom.geo-ide.developpement-durable.gouv.fr/atomArchive/GetResource?id=501680f5-9211-409c-bfaf-85e5e1ea58d6&dataType=dataset"
-    d = tempfile.mkdtemp()
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=200) as r, open(f"{d}/z.zip", "wb") as f:
-        f.write(r.read())
-    zipfile.ZipFile(f"{d}/z.zip").extractall(d)
-    src = (glob.glob(f"{d}/**/*.tab", recursive=True) + glob.glob(f"{d}/**/*.TAB", recursive=True) + glob.glob(f"{d}/**/*.shp", recursive=True))
-    print("fichiers ZMEL :", [os.path.basename(s) for s in src])
     zones = []
-    for s in src:
-        subprocess.run(["ogr2ogr", "-f", "GeoJSON", "-t_srs", "EPSG:4326", "-lco", "COORDINATE_PRECISION=5", f"{d}/z.geojson", s], check=True)
-        raw = open(f"{d}/z.geojson", "rb").read()
-        try: g = json.loads(raw.decode("utf-8"))
-        except UnicodeDecodeError: g = json.loads(raw.decode("cp1252"))   # fichiers MapInfo en Windows-1252
-        os.remove(f"{d}/z.geojson")
-        if g["features"]: print("champs ZMEL :", g["features"][0]["properties"])
-        for ft in g["features"]:
-            geom = ft.get("geometry") or {}
-            polys = [geom["coordinates"]] if geom.get("type") == "Polygon" else geom.get("coordinates", []) if geom.get("type") == "MultiPolygon" else []
-            q = ft.get("properties") or {}
-            p = {"commune": (q.get("commune") or "").title(), "lieu": q.get("lieu_dit") or "", "type": q.get("type_zone") or "",
-                 "places": q.get("capacite_bateaux_zmel") or "", "fin": q.get("date_echeance") or "", "police": q.get("lien_fichier_arrete_police") or ""}
-            for poly in polys:
-                zones.append({"p": p, "g": [[y, x] for x, y in poly[0]]})
+    for dept, url in ZMEL_SOURCES:
+        try:
+            d = tempfile.mkdtemp()
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=200) as r, open(f"{d}/z.zip", "wb") as f:
+                f.write(r.read())
+            zipfile.ZipFile(f"{d}/z.zip").extractall(d)
+            src = [x for x in glob.glob(f"{d}/**/*", recursive=True) if x.lower().endswith((".tab", ".shp"))]
+            print("ZMEL", dept, ":", [os.path.basename(x) for x in src])
+            for sfile in src:
+                subprocess.run(["ogr2ogr", "-f", "GeoJSON", "-t_srs", "EPSG:4326", "-lco", "COORDINATE_PRECISION=5", f"{d}/z.geojson", sfile], check=True)
+                raw = open(f"{d}/z.geojson", "rb").read()
+                try: g = json.loads(raw.decode("utf-8"))
+                except UnicodeDecodeError: g = json.loads(raw.decode("cp1252"))   # fichiers MapInfo en Windows-1252
+                os.remove(f"{d}/z.geojson")
+                if g["features"]: print("  champs :", g["features"][0]["properties"])
+                for ft in g["features"]:
+                    geom = ft.get("geometry") or {}
+                    polys = [geom["coordinates"]] if geom.get("type") == "Polygon" else geom.get("coordinates", []) if geom.get("type") == "MultiPolygon" else []
+                    q = ft.get("properties") or {}
+                    p = {"commune": str(champ(q, "commune", "nom_commune", "com_nom", "nom_com")).title(),
+                         "lieu": str(champ(q, "lieu_dit", "lieudit", "nom_zone", "nom", "site", "nom_site")),
+                         "type": str(champ(q, "type_zone", "type", "type_mouil", "nature") or "Zone de mouillages"),
+                         "places": str(champ(q, "capacite_bateaux_zmel", "capacite", "nb_postes", "nb_places", "nb_mouillages")),
+                         "fin": str(champ(q, "date_echeance", "date_fin", "echeance"))[:10], "police": str(champ(q, "lien_fichier_arrete_police"))}
+                    for poly in polys:
+                        zones.append({"p": p, "g": [[y, x] for x, y in poly[0]]})
+        except Exception as e:
+            print("ZMEL", dept, "indisponible :", e)
     print(len(zones), "polygones ZMEL")
     return zones
 
@@ -153,13 +172,12 @@ def shom():
 
 
 def main():
-    out = {"sources": {"noms_mouillages": "© OpenStreetMap / OpenSeaMap (ODbL)", "zmel": "DDTM du Morbihan – ZMEL autorisées (Licence Ouverte 2.0)"}}
+    out = {"sources": {"noms_mouillages": "© OpenStreetMap / OpenSeaMap (ODbL)", "zmel": "DDTM du Morbihan et du Finistère – ZMEL autorisées (Licence Ouverte 2.0)"}}
     out["lieux"] = lieux()
     out["osm_mouillages"], out["osm_interdits"] = zones_osm()
     out["shom"] = shom()
     out["sources"]["shom"] = "Shom – Réglementation Navigation (Licence Ouverte 2.0)"
-    try: out["zmel"] = zmel()
-    except Exception as e: print("ZMEL indisponible :", e); out["zmel"] = []
+    out["zmel"] = zmel()
     os.makedirs("data", exist_ok=True)
     json.dump(out, open("data/geo.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print("taille", os.path.getsize("data/geo.json") // 1024, "Ko")

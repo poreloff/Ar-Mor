@@ -1,6 +1,6 @@
 // Ar Mor – fonctionnement hors ligne
 // Page et données : réseau d'abord, sinon la dernière version gardée. Tuiles de fond : gardées après le premier affichage.
-const VERSION = 'ar-mor-29';
+const VERSION = 'ar-mor-30';
 const BASE = ['./', 'index.html', 'manifest.json', 'icone-192.png', 'icone-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== VERSION).map(n => caches.delete(n)))).then(() => self.clients.claim())); });

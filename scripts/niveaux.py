@@ -7,12 +7,23 @@ from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
 ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Ar-Mor)"}
-SPOTS = [  # identifiant, nom, latitude, longitude
-    ("crouesty", "Port du Crouesty", 47.540, -2.905),
-    ("brest", "Brest (pour le coefficient)", 48.355, -4.560),
+# identifiant, nom, latitude, longitude du point de calcul (en mer, près du port), marégraphe Shom le plus proche
+SPOTS = [
+    ("saint-malo", "Saint-Malo", 48.650, -2.040, 410),
+    ("saint-quay", "Saint-Quay-Portrieux", 48.650, -2.810, 506),
+    ("roscoff", "Roscoff", 48.725, -3.965, 54),
+    ("le-conquet", "Le Conquet", 48.360, -4.790, 152),
+    ("brest", "Brest", 48.375, -4.505, 3),
+    ("audierne", "Audierne", 48.010, -4.540, 6305),
+    ("concarneau", "Concarneau", 47.865, -3.910, 160),
+    ("port-tudy", "Port-Tudy (Groix)", 47.648, -3.440, 71),
+    ("lorient", "Lorient", 47.705, -3.360, 6349),
+    ("crouesty", "Port du Crouesty", 47.540, -2.905, 185),
+    ("larmor-baden", "Larmor-Baden (golfe)", 47.583, -2.893, 449),
 ]
-# Points de repli pour Brest si le premier ne renvoie rien (le modèle ne couvre pas toutes les mailles)
-REPLIS = {"brest": [(48.375, -4.505), (48.36, -4.58), (48.33, -4.62), (48.30, -4.70)]}
+# Points de repli si le premier ne renvoie rien (le modèle ne couvre pas toutes les mailles) : on s'écarte vers le large
+DECALAGES = [(0, 0), (0.01, 0), (-0.01, 0), (0, -0.015), (0, 0.015), (0.02, -0.02), (-0.02, -0.02), (-0.03, 0)]
+REPLIS = {"brest": [(48.36, -4.58), (48.33, -4.62), (48.30, -4.70)]}
 
 
 def get(url):
@@ -45,7 +56,6 @@ def spot(la, lo):
 # ---------- Jours 5 à 7 : prévision astronomique calculée à partir des marégraphes Shom (gratuit) ----------
 # Le Shom ne donne gratuitement que 4 jours de prévision. Au-delà, on calcule la marée astronomique (sans effet météo)
 # par analyse harmonique de 6 mois de mesures du marégraphe le plus proche.
-MAREGRAPHES = {"crouesty": 185, "brest": 3}
 ONDES = {  # vitesses angulaires en degrés/heure
     "M2": 28.9841042, "S2": 30.0, "N2": 28.4397295, "K2": 30.0821373, "2N2": 27.8953548, "MU2": 27.9682084, "NU2": 28.5125831, "L2": 29.5284789,
     "K1": 15.0410686, "O1": 13.9430356, "P1": 14.9589314, "Q1": 13.3986609, "M4": 57.9682084, "MS4": 58.9841042, "MN4": 57.4238337,
@@ -92,13 +102,13 @@ def predicteur(coef):
 
 def prolonger(id_, d):
     """Ajoute les jours 5 à 7 au spot d, calés sur la prévision Shom des 4 premiers jours."""
-    if id_ not in MAREGRAPHES or not d["hauteur"]: return
+    if not d.get("maregraphe") or not d["hauteur"]: return
     # constantes harmoniques recalculées une fois par semaine (évite de retélécharger 6 mois de mesures toutes les 3 h)
     try: cache = json.load(open("data/harmo.json"))
     except Exception: cache = {}
     c = cache.get(id_)
     if not c or datetime.now(timezone.utc).timestamp() - c["t"] > 7 * 86400:
-        serie = mesures(MAREGRAPHES[id_])
+        serie = mesures(d["maregraphe"])
         if len(serie) < 24 * 60:
             print("  pas assez de mesures pour", id_); return
         c = cache[id_] = {"t": datetime.now(timezone.utc).timestamp(), "coef": analyse(serie)}
@@ -122,10 +132,10 @@ def prolonger(id_, d):
 def main():
     out = {"source": "Shom – océanogramme data.shom.fr (modèle TOLOSA, Shom et Météo-France)",
            "genere": datetime.now(timezone.utc).isoformat(timespec="minutes"), "spots": {}}
-    for id_, nom, la, lo in SPOTS:
-        for la2, lo2 in [(la, lo)] + REPLIS.get(id_, []):
+    for id_, nom, la, lo, mg in SPOTS:
+        for la2, lo2 in [(round(la + a, 3), round(lo + b, 3)) for a, b in DECALAGES] + REPLIS.get(id_, []):
             try:
-                d = spot(la2, lo2)
+                d = spot(la2, lo2); d["maregraphe"] = mg
                 print(id_, la2, lo2, len(d["hauteur"]), "heures")
                 if d["hauteur"]:
                     try: prolonger(id_, d)
