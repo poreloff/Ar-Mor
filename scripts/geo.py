@@ -25,6 +25,11 @@ def overpass(q):
     raise SystemExit("Overpass injoignable")
 
 
+CATEG = {"spire": "clocher", "tower": "tour", "chimney": "cheminée", "cross": "croix", "dome": "dôme", "mast": "mât",
+         "monument": "monument", "obelisk": "obélisque", "windmill": "moulin", "water_tower": "château d'eau", "cairn": "cairn",
+         "column": "colonne", "flagstaff": "mât", "radio_mast": "antenne", "tank": "réservoir", "dish_aerial": "antenne"}
+
+
 def type_lieu(t):
     p, s = t.get("place"), t.get("seamark:type")
     if p in ("island", "islet"): return "ile" if p == "island" else "ilot"
@@ -49,7 +54,8 @@ def lieux():
         t = e.get("tags", {}); typ = type_lieu(t)
         c = e if "lat" in e else e.get("center")
         if not typ or not c: continue
-        nom = t.get("name") or t.get("seamark:name") or t.get("seamark:landmark:category", "").replace("_", " ")
+        cat = t.get("seamark:landmark:category", "").split(";")[0]
+        nom = t.get("name") or t.get("seamark:name") or CATEG.get(cat, "")
         if not nom: continue
         cle = (nom, typ, round(c["lat"], 2), round(c["lon"], 2))
         if cle in vus: continue
@@ -99,7 +105,9 @@ def zmel():
         for ft in g["features"]:
             geom = ft.get("geometry") or {}
             polys = [geom["coordinates"]] if geom.get("type") == "Polygon" else geom.get("coordinates", []) if geom.get("type") == "MultiPolygon" else []
-            p = {k: v for k, v in (ft.get("properties") or {}).items() if v not in (None, "")}
+            q = ft.get("properties") or {}
+            p = {"commune": (q.get("commune") or "").title(), "lieu": q.get("lieu_dit") or "", "type": q.get("type_zone") or "",
+                 "places": q.get("capacite_bateaux_zmel") or "", "fin": q.get("date_echeance") or "", "police": q.get("lien_fichier_arrete_police") or ""}
             for poly in polys:
                 zones.append({"p": p, "g": [[y, x] for x, y in poly[0]]})
     print(len(zones), "polygones ZMEL")
