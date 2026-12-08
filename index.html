@@ -59,6 +59,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .nom.port{color:#0b5fa5;font-weight:700}.nom.amer,.nom.phare{font-size:11px;color:#6b21a8}.nom svg{width:13px;height:13px;flex:none}
 .ancre{transform:translate(-50%,-50%);width:18px;height:18px;border-radius:50%;background:#fff;border:1.5px solid #0b5fa5;display:grid;place-items:center;box-shadow:0 1px 3px #0005}.ancre svg{width:12px;height:12px}.ancre.off{border-color:#15803d;width:22px;height:22px;border-width:2px}.ancre.off svg{width:14px;height:14px}
 .fondpop a{color:#7dd3fc}
+.pop a.leaflet-popup-close-button{color:#e2e8f0;font-size:22px;width:30px;height:30px;top:2px;right:2px}
 .sonde{font:italic 600 13px Georgia,serif;color:#1e293b;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block;text-shadow:0 0 3px #fff,0 0 3px #fff}.sonde sub{font-size:9px}
 .fondpop{width:min(280px,76vw);font:13px/1.4 Inter,system-ui;color:#e2e8f0}.fondpop .titre{display:block;font-size:14px;color:#fff;margin-bottom:6px}
 .fondpop .calc{width:100%;border-collapse:collapse}.fondpop td{padding:3px 0;vertical-align:top;color:#e2e8f0;font-size:13px}.fondpop td+td{text-align:right;font-weight:800;color:#fff;white-space:nowrap;padding-left:10px}
@@ -733,8 +734,11 @@ $('btnGps').onclick = () => {
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
 map.on('zoomend', dessinerMoi);
 
-let nClic = 0;
+let nClic = 0, bulleOuverte = false;
+// Si une bulle est ouverte, toucher la carte la ferme simplement (sans afficher une nouvelle profondeur)
+map.on('preclick', () => { bulleOuverte = !!(map._popup && map.hasLayer(map._popup)); });
 map.on('click', async e => {
+  if (bulleOuverte) { bulleOuverte = false; return; }
   await chargerSondes();
   const z = fond(e.latlng.lat, e.latlng.lng), eau = eauPres(temps[idx]);
   let html;
@@ -753,7 +757,7 @@ map.on('click', async e => {
     html += `</table>`;
   }
   const n = ++nClic; repere.setLatLng(e.latlng).addTo(map);
-  L.popup({className:'pop', closeButton:false, maxWidth:300, offset:[0,-22]}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
+  L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-22]}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
     .on('remove', () => { if (n === nClic) repere.remove(); }).openOn(map);
 });
 
