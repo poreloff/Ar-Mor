@@ -584,7 +584,7 @@ const txtSonde = z => { const p = Math.abs(z), e = Math.floor(p), d = Math.round
   return z > 0 ? `<u>${e}<sub>${d}</sub></u>` : `${e}<sub>${d}</sub>`; };   // souligné = découvre (comme sur les cartes)
 // ---------- Noms (OSM) et zones de mouillage (ZMEL DDTM 56, OpenSeaMap) ----------
 let GEO = null, occupe = [];
-const zones = L.layerGroup();
+const zones = L.layerGroup(), zonesOsm = L.layerGroup();
 const SYMB = {
   port: '<svg viewBox="0 0 24 24" fill="none" stroke="#0b5fa5" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21M5 13a7 7 0 0 0 14 0M8 11h8"/></svg>',
   phare: '<svg viewBox="0 0 24 24"><path d="M12 2l2.2 6.8H21l-5.5 4 2.1 6.7L12 15.4 6.4 19.5l2.1-6.7L3 8.8h6.8z" fill="#c026d3" stroke="#fff" stroke-width="1"/></svg>',
@@ -622,13 +622,15 @@ async function chargerGeo(){
       .bindPopup(popShom(r.t.charAt(0).toUpperCase() + r.t.slice(1), `${r.n ? r.n + '<br>' : ''}${r.i}`), {className:'pop', closeButton:false}));
   });
   GEO.osm_mouillages.forEach(z => { const c = z.g.length > 2 ? L.polygon(z.g).getBounds().getCenter() : z.g[0];
-    zones.addLayer(L.marker(c, {icon:L.divIcon({className:'', iconSize:null, html:`<div class="ancre">${ANCRE}</div>`})})
+    zonesOsm.addLayer(L.marker(c, {icon:L.divIcon({className:'', iconSize:null, html:`<div class="ancre">${ANCRE}</div>`})})
       .bindPopup(`<div class="fondpop"><b class="titre">Mouillage forain${z.n ? ' – ' + z.n : ''}</b><small>Signalé sur OpenSeaMap (carte collaborative) : indicatif. Vérifie la tenue, l'abri selon le vent et la réglementation locale.</small></div>`, {className:'pop', closeButton:false})); });
   majZoneMouil();
 }
 function majZoneMouil(){   // zones affichées à partir du zoom 12 (illisibles en vue large)
   const vis = map.getZoom() >= 12;
   if (vis && !calqueMouil.hasLayer(zones)) calqueMouil.addLayer(zones); else if (!vis && calqueMouil.hasLayer(zones)) calqueMouil.removeLayer(zones);
+  const v2 = map.getZoom() >= 14;   // mouillages OpenSeaMap (nombreux) seulement de près
+  if (v2 && !calqueMouil.hasLayer(zonesOsm)) calqueMouil.addLayer(zonesOsm); else if (!v2 && calqueMouil.hasLayer(zonesOsm)) calqueMouil.removeLayer(zonesOsm);
 }
 function dessinerNoms(){
   calqueNoms.clearLayers(); occupe = [];
