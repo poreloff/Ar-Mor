@@ -1,0 +1,20 @@
+name: Atlas courants
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/atlas*.py
+      - .github/workflows/atlas.yml
+
+permissions:
+  contents: write
+
+jobs:
+  atlas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq p7zip-full >/dev/null && pip install --quiet netCDF4 numpy
+      - run: python3 scripts/atlas_explore.py

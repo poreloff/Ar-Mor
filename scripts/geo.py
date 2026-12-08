@@ -123,7 +123,7 @@ def zmel():
                     p = {"commune": str(champ(q, "commune", "nom_commune", "com_nom", "nom_com")).title(),
                          "lieu": str(champ(q, "lieu_dit", "lieudit", "nom_zone", "nom", "site", "nom_site")),
                          "type": str(champ(q, "type_zone", "type", "type_mouil", "nature") or "Zone de mouillages"),
-                         "places": str(champ(q, "capacite_bateaux_zmel", "capacite", "nb_postes", "nb_places", "nb_mouillages")),
+                         "places": str(champ(q, "capacite_bateaux_zmel", "capacite", "poste", "nb_postes", "nb_places", "nb_mouillages")),
                          "fin": str(champ(q, "date_echeance", "date_fin", "echeance"))[:10], "police": str(champ(q, "lien_fichier_arrete_police"))}
                     for poly in polys:
                         zones.append({"p": p, "g": [[y, x] for x, y in poly[0]]})
