@@ -136,7 +136,7 @@ const shomTile = (layer, zmax = 15, opts = {}) => L.tileLayer(
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenStreetMap'});
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
 // plus basses mers astronomiques (≈ basse mer coef. 120). Jaune = terre, vert = estran, bleus puis blanc = profond.
-const prof = L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:14, maxZoom:18, attribution:'Fonds © Shom (MNT TANDEM, réf. PBMA)'});
+const prof = L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:15, maxZoom:18, attribution:'Fonds © Shom (MNT TANDEM, réf. PBMA)'});
 const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS'); bali.options.minZoom = 12; // illisible en vue large
 const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS');
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenSeaMap'});

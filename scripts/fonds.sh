@@ -15,8 +15,12 @@ for f in $(find "$T/mnt" -type f \( -iname '*.tif' -o -iname '*.asc' -o -iname '
 done
 [ -n "$RASTER" ] || { echo "Aucun raster lisible"; exit 1; }
 echo "Raster : $RASTER"; gdalinfo "$RASTER" | head -30
-python3 scripts/fonds_couleurs.py "$RASTER" "$T/couleurs.txt"
-gdaldem color-relief -alpha "$RASTER" "$T/couleurs.txt" "$T/couleur.tif"
+# Lissage : la grille de 20 m est rééchantillonnée à 5 m par interpolation (spline cubique)
+# pour que les limites entre tranches de profondeur soient des courbes et non des escaliers.
+gdalwarp -q -overwrite -s_srs EPSG:4326 -t_srs EPSG:4326 -tr 0.00005 0.00005 -r cubicspline \
+  -srcnodata 1.70141e+38 -dstnodata -99999 -co TILED=YES -co COMPRESS=DEFLATE "$RASTER" "$T/lisse.tif"
+python3 scripts/fonds_couleurs.py "$T/lisse.tif" "$T/couleurs.txt"
+gdaldem color-relief -alpha -co TILED=YES -co COMPRESS=DEFLATE "$T/lisse.tif" "$T/couleurs.txt" "$T/couleur.tif"
 rm -rf tiles/fonds
-gdal2tiles.py --xyz --s_srs EPSG:4326 -z 8-14 -w none -r near --processes=4 "$T/couleur.tif" tiles/fonds > /dev/null
+gdal2tiles.py --xyz --s_srs EPSG:4326 -z 8-15 -w none -r near --processes=4 "$T/couleur.tif" tiles/fonds > /dev/null
 du -sh tiles/fonds; find tiles/fonds -name '*.png' | wc -l
