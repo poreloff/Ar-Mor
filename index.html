@@ -187,6 +187,9 @@ const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png
 let spot = SPOTS[1];
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
+// Position dans l'adresse (#lat,lon,zoom) : permet de rouvrir ou partager une vue
+{ const m = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+),(\d+)/); if (m) map.setView([+m[1], +m[2]], +m[3]); }
+map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`); });
 const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
 const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
