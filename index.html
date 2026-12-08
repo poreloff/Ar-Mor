@@ -380,6 +380,7 @@ function dessiner(){
       .on('click', () => L.popup({closeButton:false, className:'pop', offset:[0,-8]}).setLatLng(p).setContent(`<div class="det">${det.join('')}</div>`).openOn(map)));
   });
 
+  if (typeof textes === 'function') textes();   // noms et sondes autour des pastilles
   // Hauteur d'eau Shom au port le plus proche
   const e = eauPres(t);
   dessinerMaree(t);
@@ -618,6 +619,8 @@ function dessinerNoms(){
   const z = map.getZoom(), b = map.getBounds().pad(0.05), tz = map.getSize();
   // zones déjà prises : barres du haut et du bas
   occupe.push([0, 0, tz.x, Math.min(150, tz.y * .22)], [0, tz.y - Math.min(170, tz.y * .28), tz.x, tz.y]);
+  const m0 = map.getContainer().getBoundingClientRect();       // pastilles vent/courant/mer déjà posées
+  document.querySelectorAll('.puce').forEach(e => { const r = e.getBoundingClientRect(); occupe.push([r.left - m0.left - 4, r.top - m0.top - 4, r.right - m0.left + 4, r.bottom - m0.top + 4]); });
   const liste = GEO.lieux.filter(l => z >= ZMIN[l.t] && b.contains([l.la, l.lo])).sort((a, c) => ORDRE.indexOf(a.t) - ORDRE.indexOf(c.t));
   let n = 0;
   for (const l of liste) {
@@ -653,7 +656,7 @@ function dessinerSondes(){
     n++;
   }
 }
-const textes = () => { dessinerNoms(); dessinerSondes(); majZoneMouil(); };
+var textes = () => { dessinerNoms(); dessinerSondes(); majZoneMouil(); };
 map.on('zoomend moveend overlayadd overlayremove', textes);
 Promise.all([chargerSondes(), chargerGeo()]).then(textes);
 
