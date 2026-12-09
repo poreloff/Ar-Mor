@@ -930,7 +930,7 @@ function grilleVent(){
   return {nx, ny, g, W:t.x, H:t.y};
 }
 function preparerVent(){
-  cancelAnimationFrame(anim); anim = null;
+  cancelAnimationFrame(anim); anim = null; fondu = null;
   ctxV = caler(cvVent);
   if (!actifs.has('vent') || !champ || !temps.length) return;
   grilleV = grilleVent(); if (!grilleV) return;
@@ -938,10 +938,13 @@ function preparerVent(){
   parts = Array.from({length:n}, () => nouvelle());
   boucle();
 }
-// Changement d'heure en douceur : on met à jour le champ de vent sans relancer les particules
+// Changement d'heure en douceur : les particules continuent ; le champ de vent glisse de l'ancien au nouveau en ~0,7 s
+let fondu = null, cleVue = '';
 function majVentDoux(){
   if (!actifs.has('vent') || !champ || !grilleV) return;
-  const g = grilleVent(); if (g) grilleV = g;
+  const g = grilleVent(); if (!g) return;
+  if (g.nx !== grilleV.nx || g.ny !== grilleV.ny) { grilleV = g; fondu = null; }
+  else fondu = {de: Float32Array.from(grilleV.g), vers: g.g, t0: performance.now(), duree: 700};
   if (!anim && !document.hidden) boucle();
 }
 const nouvelle = () => ({x:Math.random() * grilleV.W, y:Math.random() * grilleV.H, age:Math.floor(Math.random() * 90)});
@@ -956,6 +959,9 @@ function vitesseEcran(x, y){
 const COUL_V = v => v >= SEUILS.vent[1] ? '#dc2626' : v >= SEUILS.vent[0] ? '#d97706' : v >= SEUILS.vent[0] * .5 ? '#15803d' : '#0369a1';
 function boucle(){
   const ctx = ctxV, G = grilleV;
+  if (fondu) { const w = Math.min(1, (performance.now() - fondu.t0) / fondu.duree), e = w * w * (3 - 2 * w);
+    for (let i = 0; i < G.g.length; i++) { const a = fondu.de[i], b = fondu.vers[i]; G.g[i] = isNaN(a) ? b : isNaN(b) ? a : a + (b - a) * e; }
+    if (w >= 1) fondu = null; }
   ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0,0,0,.93)'; ctx.fillRect(0, 0, G.W, G.H); ctx.restore();
   ctx.lineWidth = 1.6; ctx.lineCap = 'round';
   for (const p of parts) {
@@ -970,7 +976,7 @@ function boucle(){
   if (!document.hidden) anim = requestAnimationFrame(boucle); else anim = null;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && grilleV && !anim && actifs.has('vent')) boucle(); });
-map.on('movestart zoomstart', () => { cancelAnimationFrame(anim); anim = null; if (ctxV) ctxV.clearRect(0, 0, 1e4, 1e4); });
+map.on('movestart zoomstart', () => { cancelAnimationFrame(anim); anim = null; cleVue = ''; fondu = null; if (ctxV) ctxV.clearRect(0, 0, 1e4, 1e4); });
 map.on('zoomstart', () => cvCour.getContext('2d').clearRect(0, 0, 1e4, 1e4));
 // --- courants façon atlas : flèches pleines, épaisseur et longueur selon la vitesse
 let flechesCour = [];
@@ -1071,7 +1077,10 @@ function dessinerCourants(){
   ctx.globalAlpha = 1;
 }
 var tempsSeul = false;   // vrai quand seule l'heure change : le vent animé continue sans réinitialiser ses particules
-var champs = () => { tempsSeul && grilleV && anim !== undefined ? majVentDoux() : preparerVent(); dessinerCourants(); };
+// Si la carte n'a pas bougé (seule l'heure change), le vent change en douceur ; sinon on repart de zéro
+var champs = () => { const c = map.getCenter(), cle = `${c.lat.toFixed(5)},${c.lng.toFixed(5)},${map.getZoom()},${map.getSize().x}x${map.getSize().y}`;
+  if (cle === cleVue && grilleV && actifs.has('vent')) majVentDoux(); else { cleVue = cle; preparerVent(); }
+  dessinerCourants(); };
 map.on('resize', champs);
 
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
