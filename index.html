@@ -552,17 +552,26 @@ $('modes').addEventListener('click', e => {
   if (m === 'cour' && actifs.has('cour')) Promise.all([chargerMarc(), chargerAtlas()]).then(dessiner);
 });
 $('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; majFrise(true); dessiner(); });
-// Glisser la règle d'un doigt : l'heure sous le curseur central devient l'heure affichée (carte redessinée au fil du geste)
-{ let rafS = null, tRed = null;
+// Glisser la règle d'un doigt : l'heure sous le curseur central devient l'heure affichée.
+// Entre deux graduations, le vent et le courant sont interpolés : le passage d'une heure à l'autre est continu.
+{ let rafS = null, tRed = null, tCour = 0;
   $('frise').addEventListener('scroll', () => {
     if (rafS) return;
     rafS = requestAnimationFrame(() => { rafS = null;
-      const fr = $('frise'), c = fr.scrollLeft + fr.clientWidth / 2; let best = null, dmin = 1e9;
-      for (const b of fr.querySelectorAll('button')) { const d = Math.abs(b.offsetLeft - fr.offsetLeft + b.offsetWidth / 2 - c); if (d < dmin) { dmin = d; best = b; } }
-      if (!best || +best.dataset.i === idx) return;
-      idx = +best.dataset.i; majFrise(false);
-      const d = new Date(temps[idx]); $('tlabel').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h`;
-      clearTimeout(tRed); tRed = setTimeout(dessiner, 90);
+      const fr = $('frise'), c = fr.scrollLeft + fr.clientWidth / 2, bs = [...fr.querySelectorAll('button')];
+      const cx = b => b.offsetLeft - fr.offsetLeft + b.offsetWidth / 2;
+      let i = 0; while (i < bs.length - 1 && cx(bs[i + 1]) <= c) i++;
+      const b0 = bs[i], b1 = bs[i + 1]; if (!b0) return;
+      const f = b1 && c > cx(b0) ? Math.min(1, (c - cx(b0)) / (cx(b1) - cx(b0))) : 0;
+      const n0 = +b0.dataset.i, change = n0 !== idx;
+      idx = n0; tFrac = f < 0.02 ? 0 : f > 0.98 ? 0 : f; if (f > 0.98 && b1) { idx = +b1.dataset.i; }
+      if (change || f > 0.98) {
+        majFrise(false);
+        const d = new Date(temps[idx]); $('tlabel').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h`;
+      }
+      majVentDoux();
+      const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); }
+      clearTimeout(tRed); tRed = setTimeout(() => { tFrac = 0; tempsSeul = true; dessiner(); tempsSeul = false; }, 160);   // au repos : tout redessiné à l'heure pile
     });
   }, {passive:true});
 }
@@ -881,6 +890,8 @@ map.on('click', async e => {
 // vent (u vers l'est, v vers le nord, en nœuds) par interpolation bilinéaire
 function ventA(lat, lon, k){
   const c = champ; if (!c) return null;
+  const k0 = Math.floor(k), fk = k - k0;
+  if (fk > 0.001) { const a = ventA(lat, lon, k0), b = ventA(lat, lon, k0 + 1); return a && b ? [a[0] * (1 - fk) + b[0] * fk, a[1] * (1 - fk) + b[1] * fk] : a; }
   const x = (lon - c.w) / (c.e - c.w) * (c.NX - 1), y = (lat - c.s) / (c.n - c.s) * (c.NY - 1);
   if (x < 0 || y < 0 || x > c.NX - 1 || y > c.NY - 1) return null;
   const x0 = Math.min(c.NX - 2, Math.floor(x)), y0 = Math.min(c.NY - 2, Math.floor(y)), fx = x - x0, fy = y - y0;
@@ -907,20 +918,31 @@ function caler(cv){
 // --- particules de vent
 let parts = [], grilleV = null, anim = null, ctxV = null;
 const PAS = 12;
-function preparerVent(){
-  cancelAnimationFrame(anim); anim = null;
-  ctxV = caler(cvVent);
-  if (!actifs.has('vent') || !champ || !temps.length) return;
-  const k = champ.temps.indexOf(temps[idx]); if (k < 0) return;
+let tFrac = 0;          // fraction d'heure pendant le glissement de la règle (transitions fluides)
+function grilleVent(){
+  const k0 = champ.temps.indexOf(temps[idx]); if (k0 < 0) return null;
+  const k = k0 + (k0 + 1 < champ.temps.length ? tFrac : 0);
   const t = map.getSize(), nx = Math.ceil(t.x / PAS) + 1, ny = Math.ceil(t.y / PAS) + 1, g = new Float32Array(nx * ny * 2).fill(NaN);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const ll = map.containerPointToLatLng([i * PAS, j * PAS]), w = ventA(ll.lat, ll.lng, k);
     if (w) { g[(j * nx + i) * 2] = w[0]; g[(j * nx + i) * 2 + 1] = -w[1]; }   // y écran vers le bas
   }
-  grilleV = {nx, ny, g, W:t.x, H:t.y};
-  const n = Math.min(1600, Math.round(t.x * t.y / 650));
+  return {nx, ny, g, W:t.x, H:t.y};
+}
+function preparerVent(){
+  cancelAnimationFrame(anim); anim = null;
+  ctxV = caler(cvVent);
+  if (!actifs.has('vent') || !champ || !temps.length) return;
+  grilleV = grilleVent(); if (!grilleV) return;
+  const n = Math.min(1600, Math.round(grilleV.W * grilleV.H / 650));
   parts = Array.from({length:n}, () => nouvelle());
   boucle();
+}
+// Changement d'heure en douceur : on met à jour le champ de vent sans relancer les particules
+function majVentDoux(){
+  if (!actifs.has('vent') || !champ || !grilleV) return;
+  const g = grilleVent(); if (g) grilleV = g;
+  if (!anim && !document.hidden) boucle();
 }
 const nouvelle = () => ({x:Math.random() * grilleV.W, y:Math.random() * grilleV.H, age:Math.floor(Math.random() * 90)});
 function vitesseEcran(x, y){
@@ -1012,10 +1034,15 @@ function dessinerCourants(){
   const ctx = caler(cvCour); flechesCour = [];
   if (!actifs.has('cour') || !temps.length) return;
   assurerAtlas();
-  const t = temps[idx], tms = new Date(t).getTime(), j = marc ? marc.idx[t] : null, phases = {};
+  const t = temps[idx], tms = new Date(t).getTime() + tFrac * 3600e3, j = marc ? marc.idx[t] : null, phases = {};
   const T = map.getSize(), pasPx = 68, eau = eauPres(t), hEau = eau ? eau.h : 2;
   const pts = []; let srcMarc = 'Ifremer (prévision MARS2D, maille 250 m, avec effet de la météo)';
-  if (j != null) marc.pts.forEach(([a, b], i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v != null && d != null) pts.push([a, b, v * Math.sin(d * Math.PI / 180), v * Math.cos(d * Math.PI / 180)]); });
+  if (j != null) { const j2 = j + 1 < marc.temps.length ? j + 1 : j, f = tFrac;
+    marc.pts.forEach(([a, b], i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v == null || d == null) return;
+      let u = v * Math.sin(d * Math.PI / 180), w = v * Math.cos(d * Math.PI / 180);
+      const v2 = marc.v[i][j2], d2 = marc.d[i][j2];
+      if (f > 0 && v2 != null && d2 != null) { u = u * (1 - f) + v2 * Math.sin(d2 * Math.PI / 180) * f; w = w * (1 - f) + v2 * Math.cos(d2 * Math.PI / 180) * f; }
+      pts.push([a, b, u, w]); }); }
   else { const ma = atlasMarc(); const ph = ma && phaseMarc(tms);
     if (ph) { const k = Math.max(0, Math.min(23.999, ph.h * 2 + 12)), k0 = Math.floor(k), f1 = k - k0;
       marc.pts.forEach(([a, b], i) => { const A = ma[i][k0], B = ma[i][k0 + 1]; if (!A || !B) return; pts.push([a, b, (A[0] * (1 - f1) + B[0] * f1) * ph.c, (A[1] * (1 - f1) + B[1] * f1) * ph.c]); });
@@ -1043,7 +1070,8 @@ function dessinerCourants(){
   }
   ctx.globalAlpha = 1;
 }
-var champs = () => { preparerVent(); dessinerCourants(); };
+var tempsSeul = false;   // vrai quand seule l'heure change : le vent animé continue sans réinitialiser ses particules
+var champs = () => { tempsSeul && grilleV && anim !== undefined ? majVentDoux() : preparerVent(); dessinerCourants(); };
 map.on('resize', champs);
 
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
