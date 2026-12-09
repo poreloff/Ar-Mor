@@ -920,6 +920,28 @@ map.on('movestart zoomstart', () => { cancelAnimationFrame(anim); anim = null; i
 map.on('zoomstart', () => cvCour.getContext('2d').clearRect(0, 0, 1e4, 1e4));
 // --- courants façon atlas : flèches pleines, épaisseur et longueur selon la vitesse
 let flechesCour = [];
+// « Atlas » Ifremer : au-delà des 2 jours de prévision, on rejoue les courants Ifremer selon l'heure par rapport à la pleine mer
+// du Crouesty (pas d'une demi-heure, PM-6 h à PM+6 h) et on les met à l'échelle du coefficient (comme les atlas du Shom).
+let _atlasMarc = null;
+function phaseMarc(t){
+  const sp = niv && niv.spots.crouesty; if (!sp) return null;
+  const pms = extremes(sp).filter(e => e.pm); if (!pms.length) return null;
+  const p = pms.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), h = (t - p.t) / 3600e3;
+  const c = coefAutour(t); return Math.abs(h) <= 6.5 && c ? {h: Math.max(-6, Math.min(6, h)), c} : null;
+}
+function atlasMarc(){
+  if (_atlasMarc || !marc || !niv) return _atlasMarc;
+  const acc = marc.pts.map(() => Array.from({length:25}, () => [0, 0, 0]));
+  marc.temps.forEach((tt, j) => { const ph = phaseMarc(new Date(tt).getTime()); if (!ph) return;
+    const k = Math.round(ph.h * 2 + 12);
+    marc.pts.forEach((_, i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v == null || d == null) return;
+      const a = acc[i][k]; a[0] += v * Math.sin(d * Math.PI / 180) / ph.c; a[1] += v * Math.cos(d * Math.PI / 180) / ph.c; a[2]++; }); });
+  _atlasMarc = acc.map(l => { const r = l.map(a => a[2] ? [a[0] / a[2], a[1] / a[2]] : null);
+    for (let k = 0; k < 25; k++) if (!r[k]) { let a = k - 1, b = k + 1; while (a >= 0 && !r[a]) a--; while (b < 25 && !r[b]) b++;   // trous : interpolation
+      r[k] = a >= 0 && b < 25 ? [r[a][0] + (r[b][0] - r[a][0]) * (k - a) / (b - a), r[a][1] + (r[b][1] - r[a][1]) * (k - a) / (b - a)] : (r[a] || r[b] || null); }
+    return r; });
+  return _atlasMarc;
+}
 // ---------- Atlas de courants de marée Shom : courant selon l'heure par rapport à la PM du port de référence et le coefficient ----------
 let ATLAS = null; const atlasBin = {}, atlasEnCours = {};
 async function chargerAtlas(){ if (ATLAS) return; try { ATLAS = (await (await fetch('data/atlas/index.json', {cache:'no-cache'})).json()).zones; } catch(e){} }
@@ -960,7 +982,12 @@ function dessinerCourants(){
   assurerAtlas();
   const t = temps[idx], tms = new Date(t).getTime(), j = marc ? marc.idx[t] : null, phases = {};
   const T = map.getSize(), pasPx = 68, eau = eauPres(t), hEau = eau ? eau.h : 2;
-  const pts = []; if (j != null) marc.pts.forEach(([a, b], i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v != null && d != null) pts.push([a, b, v * Math.sin(d * Math.PI / 180), v * Math.cos(d * Math.PI / 180)]); });
+  const pts = []; let srcMarc = 'Ifremer (prévision MARS2D, maille 250 m, avec effet de la météo)';
+  if (j != null) marc.pts.forEach(([a, b], i) => { const v = marc.v[i][j], d = marc.d[i][j]; if (v != null && d != null) pts.push([a, b, v * Math.sin(d * Math.PI / 180), v * Math.cos(d * Math.PI / 180)]); });
+  else { const ma = atlasMarc(); const ph = ma && phaseMarc(tms);
+    if (ph) { const k = Math.max(0, Math.min(23.999, ph.h * 2 + 12)), k0 = Math.floor(k), f1 = k - k0;
+      marc.pts.forEach(([a, b], i) => { const A = ma[i][k0], B = ma[i][k0 + 1]; if (!A || !B) return; pts.push([a, b, (A[0] * (1 - f1) + B[0] * f1) * ph.c, (A[1] * (1 - f1) + B[1] * f1) * ph.c]); });
+      srcMarc = 'Ifremer 250 m prolongé par la marée (heure / PM du Crouesty et coefficient, sans effet de la météo)'; } }
   const R = 0.045;
   for (let y = 70 + pasPx / 2; y < T.y - 60; y += pasPx) for (let x = pasPx / 2; x < T.x; x += pasPx) {
     const ll = map.containerPointToLatLng([x, y]);
@@ -969,7 +996,7 @@ function dessinerCourants(){
     if (pts.length && dansMarc([ll.lat, ll.lng])) {                                  // Ifremer (prévision avec météo) quand il est disponible
       let su = 0, sv = 0, sw = 0, dmin = 9;
       for (const [a, b, uu, vv] of pts) { const dd = Math.hypot(a - ll.lat, (b - ll.lng) * .68); if (dd < R) { const w = 1 / (dd * dd + 1e-6); su += uu * w; sv += vv * w; sw += w; } dmin = Math.min(dmin, dd); }
-      if (sw && !(z == null && dmin > 0.025)) { u = su / sw; v = sv / sw; src = 'Ifremer (prévision MARS2D, maille 250 m, avec effet de la météo)'; }
+      if (sw && !(z == null && dmin > 0.025)) { u = su / sw; v = sv / sw; src = srcMarc; }
     }
     if (u == null) { const a = courantAtlas(ll.lat, ll.lng, tms, phases);
       if (a) { u = a[0]; v = a[1]; src = `Atlas Shom (marée seule, maille ${a[2] >= 1000 ? a[2] / 1000 + ' km' : a[2] + ' m'})`; } }
