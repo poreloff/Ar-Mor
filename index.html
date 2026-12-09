@@ -34,16 +34,22 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .timebox .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #tlabel{font-weight:700;font-size:16px}
 .jours{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}.jours::-webkit-scrollbar{display:none}
-.jours button{flex:1 0 auto;min-height:36px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.06);color:#e2e8f0;font:700 13px Inter,system-ui;padding:0 10px;cursor:pointer;text-transform:capitalize}
-.jours button.on{background:rgba(56,189,248,.25);border-color:var(--acc);color:#fff}
-.frise{display:flex;gap:4px;overflow-x:auto;margin-top:8px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.jours button{flex:1 0 auto;min-height:30px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.05);color:#cbd5e1;font:700 12px Inter,system-ui;padding:0 10px;cursor:pointer;text-transform:capitalize}
+.jours button.on{background:rgba(56,189,248,.22);border-color:var(--acc);color:#fff}
+/* Règle horaire : on la fait glisser d'un doigt, l'heure sous le curseur central est sélectionnée */
+.frisebox{position:relative;margin-top:8px}
+.frisebox::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:46px;transform:translateX(-50%);background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.45);border-radius:12px;pointer-events:none}
+.frisebox::after{content:'';position:absolute;left:50%;top:-5px;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--acc);pointer-events:none}
+.frise{display:flex;align-items:flex-end;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px calc(50% - 20px) 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
 .frise::-webkit-scrollbar{display:none}
-.frise .j{flex:none;align-self:stretch;display:flex;align-items:center;padding:0 6px 0 10px;font:800 12px Inter,system-ui;color:var(--acc);text-transform:capitalize;border-left:1px solid var(--line);white-space:nowrap}
-.frise .j:first-child{border-left:0;padding-left:0}
-.frise button{flex:none;scroll-snap-align:center;min-width:44px;height:44px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.06);color:#cbd5e1;font:700 14px Inter,system-ui;cursor:pointer;font-variant-numeric:tabular-nums}
-.frise button.nuit{background:rgba(2,6,23,.55);color:#cbd5e1;box-shadow:inset 0 -3px 0 #475569}
-.frise button.on{background:var(--acc);color:#0b1626;border-color:var(--acc)}
-.frise button.mnt{border-color:var(--line)}
+.frise .j{flex:none;align-self:stretch;display:flex;align-items:flex-start;padding:0 4px;font:800 10px Inter,system-ui;color:var(--acc);text-transform:capitalize;border-left:1px solid rgba(56,189,248,.5);white-space:nowrap}
+.frise button{flex:none;scroll-snap-align:center;width:40px;height:44px;border:0;background:none;color:#94a3b8;font:600 12px Inter,system-ui;cursor:pointer;font-variant-numeric:tabular-nums;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;padding:0 0 4px;transition:color .15s,font-size .15s}
+.frise button::before{content:'';width:2px;height:10px;border-radius:1px;background:#475569}
+.frise button.nuit{background:linear-gradient(transparent 55%,rgba(2,6,23,.5) 55%)}
+.frise button.mnt::before{background:#fbbf24;height:14px}
+.frise button.on{color:#fff;font-size:15px;font-weight:800}.frise button.on::before{background:var(--acc);height:16px}
 .maint{border:1px solid var(--line);background:none;color:#e2e8f0;border-radius:10px;padding:4px 9px;font:600 12px Inter,system-ui;cursor:pointer}
 .btn{border:0;border-radius:12px;background:var(--acc);color:#0b1626 !important;color:#fff;font:600 14px system-ui;padding:8px 12px;min-height:38px;cursor:pointer}
 .ar{display:flex;flex-direction:column;align-items:center;pointer-events:none}
@@ -103,6 +109,9 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .gps{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 54px);z-index:1100;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;color:#cbd5e1;display:grid;place-items:center;cursor:pointer}
 .gps svg{width:22px;height:22px}.gps.on{color:var(--acc)}.gps.suit{background:var(--acc);color:#0b1626}
 .moi{width:20px;height:20px;transform:translate(-50%,-50%)}.moi svg{width:20px;height:20px;overflow:visible;filter:drop-shadow(0 1px 2px #0008)}
+.echelle{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 108px);z-index:1000;pointer-events:none;
+  background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:10px;padding:4px 8px 5px;color:#e2e8f0;font:700 11px Inter,system-ui;text-align:center}
+.echelle i{display:block;height:6px;margin-top:3px;border:2px solid #e2e8f0;border-top:0;border-radius:0 0 2px 2px}
 .calques{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:1100}
 .calques .leaflet-control{margin:0;float:none}
 .top{padding-right:64px}
@@ -124,6 +133,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="map"></div>
 
 <button class="gps" id="btnGps" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
+<div class="echelle" id="echelle"></div>
 <div class="top">
   <div class="grp" id="modes">
     <button data-m="vent" id="bVent" aria-label="Vent"></button>
@@ -140,7 +150,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   <div class="timebox">
     <div class="row"><span id="tlabel">…</span><button class="maint" id="btnNow">Maintenant</button><span class="pal mini"><i style="background:var(--calm)"></i><i style="background:var(--ok)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i></span><span id="etat" style="font-size:12px;opacity:.8"></span><button class="aide" id="btnLeg" aria-label="Légende">?</button></div>
     <div class="jours" id="jours"></div>
-    <div class="frise" id="frise" role="listbox" aria-label="Heure de la prévision"></div>
+    <div class="frisebox"><div class="frise" id="frise" role="listbox" aria-label="Heure de la prévision"></div></div>
   </div>
 </div>
 
@@ -542,6 +552,20 @@ $('modes').addEventListener('click', e => {
   if (m === 'cour' && actifs.has('cour')) Promise.all([chargerMarc(), chargerAtlas()]).then(dessiner);
 });
 $('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; majFrise(true); dessiner(); });
+// Glisser la règle d'un doigt : l'heure sous le curseur central devient l'heure affichée (carte redessinée au fil du geste)
+{ let rafS = null, tRed = null;
+  $('frise').addEventListener('scroll', () => {
+    if (rafS) return;
+    rafS = requestAnimationFrame(() => { rafS = null;
+      const fr = $('frise'), c = fr.scrollLeft + fr.clientWidth / 2; let best = null, dmin = 1e9;
+      for (const b of fr.querySelectorAll('button')) { const d = Math.abs(b.offsetLeft - fr.offsetLeft + b.offsetWidth / 2 - c); if (d < dmin) { dmin = d; best = b; } }
+      if (!best || +best.dataset.i === idx) return;
+      idx = +best.dataset.i; majFrise(false);
+      const d = new Date(temps[idx]); $('tlabel').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h`;
+      clearTimeout(tRed); tRed = setTimeout(dessiner, 90);
+    });
+  }, {passive:true});
+}
 $('btnNow').onclick = () => { idx = iNow; majFrise(true); dessiner(); };
 try { if (localStorage.getItem('avertissement') !== 'ok') $('avert').hidden = false; } catch(e) { $('avert').hidden = false; }
 $('okAvert').onclick = () => { try { localStorage.setItem('avertissement', 'ok'); } catch(e){} $('avert').hidden = true; };
@@ -811,6 +835,14 @@ $('btnGps').onclick = () => {
   else { suivi = true; if (maPos) map.setView([maPos.lat, maPos.lon]); }
   majBoutonGps();
 };
+// Échelle en milles nautiques (1 M = 1852 m), longueur ronde la plus proche de ~80 px
+function majEchelle(){
+  const y = map.getSize().y / 2, a = map.containerPointToLatLng([0, y]), b = map.containerPointToLatLng([100, y]);
+  const mPx = map.distance(a, b) / 100, max = 90 * mPx / 1852;
+  const v = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100].filter(x => x <= max).pop() || 0.05;
+  $('echelle').innerHTML = `${String(v).replace('.', ',')} M<i style="width:${Math.round(v * 1852 / mPx)}px"></i>`;
+}
+map.on('zoomend moveend resize', majEchelle); majEchelle();
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
 map.on('zoomend', dessinerMoi);
 
