@@ -179,7 +179,10 @@ const shomTile = (layer, zmax = 15, opts = {}) => L.tileLayer(
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenStreetMap'});
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
 // plus basses mers astronomiques (≈ basse mer coef. 120). Jaune = terre, vert = estran, bleus puis blanc = profond.
-const prof = L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:15, maxZoom:18, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'});
+// zooms 8-14 partout ; au-delà, tuiles plus fines (zooms 15-16) là où le Shom a des relevés à 20 m (Morbihan, golfe normand-breton)
+const prof = L.layerGroup([
+  L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:14, maxZoom:18, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'}),
+  L.tileLayer('tiles/fonds20/{z}/{x}/{y}.png', {minZoom:15, maxNativeZoom:16, maxZoom:18})]);
 // Balisage en demi-taille : on affiche les tuiles du niveau de zoom supérieur en 128 px au lieu de 256 (symboles 2× plus petits, positions exactes)
 const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS', 16, {tileSize:128, zoomOffset:1, minZoom:12, maxZoom:18});
 const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
@@ -629,7 +632,7 @@ async function chargerSondes(){
     if (g.v || g.charge) continue;
     const gb = L.latLngBounds([g.nord - g.pas_lat * g.lignes, g.ouest], [g.nord, g.ouest + g.pas_lon * g.colonnes]);
     if (!gb.intersects(b)) continue;
-    g.charge = fetch('data/' + g.fichier).then(r => r.arrayBuffer()).then(x => { g.v = new Int16Array(x); }).catch(() => { g.charge = null; });
+    g.charge = fetch(`data/${g.fichier}?v=${g.colonnes}x${g.lignes}`).then(r => r.arrayBuffer()).then(x => { const v = new Int16Array(x); if (v.length === g.colonnes * g.lignes) g.v = v; }).catch(() => { g.charge = null; });
     att.push(g.charge);
   }
   await Promise.all(att);
@@ -738,7 +741,7 @@ function dessinerSondes(){
     for (let l = l0 - l0 % pas; l <= l1 && n < 400; l += pas) for (let c = c0 - c0 % pas; c <= c1 && n < 400; c += pas) {
       let best = null, bl = 0, bc = 0;                       // le moins profond du bloc
       for (let i = l; i < Math.min(l + pas, S.lignes); i++) for (let j = c; j < Math.min(c + pas, S.colonnes); j++) {
-        const v = Sv[i * S.colonnes + j]; if (v === -32768) continue;
+        const v = Sv[i * S.colonnes + j]; if (v === undefined || v === -32768) continue;
         if (best === null || v > best) { best = v; bl = i; bc = j; }
       }
       if (best === null) continue;
