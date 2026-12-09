@@ -31,8 +31,8 @@ fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
 }
 rm -f data/sondes-*.bin data/sondes.bin; echo '[]' > data/sondes.json
 fabriquer facade "$BASE/MNT_ATL100m_HOMONIM_PBMA_4326_PACK_DL/prepackage/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA/file/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA.7z" 0.0001 2.5 14 oui
-fabriquer gnb "$BASE/MNT_COTIER_GNB_PAPI_SM_20m_PACK_DL/prepackage/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA/file/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA.7z" 0.00005 2.0 15
-fabriquer morbihan "$BASE/MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_4326_PACK_DL/prepackage/MNT_COTIER_MORBIHAN_TANDEM_PBMA/file/MNT_COTIER_MORBIHAN_TANDEM_PBMA.7z" 0.00005 2.0 15
+fabriquer gnb "$BASE/MNT_COTIER_GNB_PAPI_SM_20m_PACK_DL/prepackage/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA/file/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA.7z" 0.00005 0.9 15
+fabriquer morbihan "$BASE/MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_4326_PACK_DL/prepackage/MNT_COTIER_MORBIHAN_TANDEM_PBMA/file/MNT_COTIER_MORBIHAN_TANDEM_PBMA.7z" 0.00005 0.9 15
 rm -rf tiles/fonds; mkdir -p tiles/fonds
 python3 scripts/fusion_tuiles.py tiles/fonds "$T/tuiles/facade" "$T/tuiles/gnb" "$T/tuiles/morbihan"
 du -sh tiles/fonds; find tiles/fonds -name '*.png' | wc -l; ls -la data/sondes*
