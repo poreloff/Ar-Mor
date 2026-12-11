@@ -139,6 +139,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
     <button data-m="vent" id="bVent" aria-label="Vent"></button>
     <button data-m="cour" id="bCour" aria-label="Courant"></button>
     <button data-m="mer" id="bMer" aria-label="Mer"></button>
+    <button data-m="pluie" id="bPluie" aria-label="Pluie"></button>
+    <button data-m="temp" id="bTemp" aria-label="Température"></button>
   </div>
   <button class="cadran" id="baro" aria-label="Pression atmosphérique"></button>
   <button class="cadran" id="maree" aria-label="Marée" hidden></button>
@@ -223,6 +225,8 @@ const ICO = {
   vent: (deg, col) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0-11 L7.5 6 L0 2.5 L-7.5 6Z" fill="${col}"/></svg>`,
   cour: (deg, col) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M-6 -1 L0 -7 L6 -1 M-6 6 L0 0 L6 6" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   dirm: (deg) => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0 9 L0 -8 M-5 -3 L0 -8 L5 -3" fill="none" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  pluie: col => `<svg viewBox="-12 -12 24 24"><path d="M-7 1a5 5 0 0 1 1-9.8A6.5 6.5 0 0 1 6.5-6 4.5 4.5 0 0 1 6 2.5H-6.5" fill="none" stroke="${col}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M-4 6l-1.5 4M1 6l-1.5 4M6 6l-1.5 4" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  temp: col => `<svg viewBox="-12 -12 24 24"><path d="M-2.5-9a2.5 2.5 0 0 1 5 0V3.2a5 5 0 1 1-5 0Z" fill="none" stroke="${col}" stroke-width="2.2"/><circle cy="6.5" r="2.6" fill="${col}"/><path d="M0 4V-5" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/></svg>`,
   mer: (col, deg) => `<svg viewBox="-12 -12 24 24"><path d="M-11.5 9.5C-11 2-6.5-6.5 0.5-8.3 5.5-9.6 10.3-6.8 10.8-2.6 8.7-4.6 5.2-4.4 3.8-1.8 2.4 0.8 4 3.8 6.6 3.4 4.4 6.6 0.4 8.8-3 9.5Z" fill="${col}"/><path d="M-11.5 11.5H11.5" stroke="${col}" stroke-width="1.6" stroke-linecap="round"/></svg>` +
     (deg == null ? '' : `<svg class="fl" viewBox="-12 -12 24 24" style="transform:rotate(${deg}deg)"><path d="M0 9V-8M-5-3 0-9 5-3" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`),
 };
@@ -323,7 +327,7 @@ async function getJSON(u){ const r = await fetch(u); if(!r.ok) throw new Error(r
 let zone = null, champ = null;
 try { zone = JSON.parse(localStorage.getItem('zone')); } catch(e){}
 function zoneValable(){
-  if (!zone || Date.now() - zone.t > 3600e3 || zone.v !== 7) return false;
+  if (!zone || Date.now() - zone.t > 3600e3 || zone.v !== 8) return false;
   const vb = map.getBounds(), zb = L.latLngBounds([zone.s, zone.w], [zone.n, zone.e]);
   return zb.contains(vb) && (zone.n - zone.s) < 5 * (vb.getNorth() - vb.getSouth());
 }
@@ -332,15 +336,15 @@ async function chargerZone(){
     for (let r = 0; r < NY; r++) for (let c = 0; c < NX; c++) { la.push((b.getSouth() + (b.getNorth() - b.getSouth()) * r / (NY - 1)).toFixed(3)); lo.push((b.getWest() + (b.getEast() - b.getWest()) * c / (NX - 1)).toFixed(3)); }
     return [la.join(','), lo.join(',')]; };
   const [la, lo] = grilleZ(8, 10), [mla, mlo] = grilleZ(5, 5);
-  const wBase = `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&wind_speed_unit=kn&timezone=Europe%2FParis&forecast_days=7`;
+  const wBase = `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,precipitation,temperature_2m&wind_speed_unit=kn&timezone=Europe%2FParis&forecast_days=7`;
   const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${mla}&longitude=${mlo}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,ocean_current_velocity,ocean_current_direction&timezone=Europe%2FParis&forecast_days=7`;
   // Météo-France (AROME puis ARPEGE) tant qu'il couvre, puis le modèle européen ECMWF pour aller jusqu'à 7 jours
   let vent; try { vent = fusionner(await getJSON(wBase + '&models=meteofrance_seamless,ecmwf_ifs025')); } catch(e){ vent = await getJSON(wBase); }
   let merZ = []; try { merZ = await getJSON(mUrl); } catch(e){}
-  zone = {v:7, s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast(), NX:8, NY:10, vent, mer:merZ, t:Date.now()};
+  zone = {v:8, s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast(), NX:8, NY:10, vent, mer:merZ, t:Date.now()};
   try { localStorage.setItem('zone', JSON.stringify(zone)); } catch(e){}
 }
-const VARS = ['wind_speed_10m','wind_direction_10m','wind_gusts_10m','pressure_msl'];
+const VARS = ['wind_speed_10m','wind_direction_10m','wind_gusts_10m','pressure_msl','precipitation','temperature_2m'];
 function fusionner(liste){
   return liste.map(x => { const h = x.hourly, o = {time:h.time, src:[]};
     for (const v of VARS) { const a = h[v + '_meteofrance_seamless'] || [], b = h[v + '_ecmwf_ifs025'] || [];
@@ -443,6 +447,18 @@ function dessiner(){
       if (m.swell_wave_height[idx] != null) det.push(`<div>${ICO.mer('#e2e8f0', (m.swell_wave_direction[idx]+180)%360)}<b>houle ${f(m.swell_wave_height[idx],1)} m</b> ${f(m.swell_wave_period[idx])} s · de ${card(m.swell_wave_direction[idx])}</div>`);
       cle += `m${mer[i].latitude},${mer[i].longitude}`;
     }
+    if (actifs.has('pluie') && w && w.precipitation && w.precipitation[idx] != null) {
+      const r = w.precipitation[idx], col = COUL_P(r);
+      if (r >= 0.1) chips.push(`<span>${ICO.pluie(col)}<b>${f(r, r < 10 ? 1 : 0)}</b></span>`);
+      det.push(`<div>${ICO.pluie(col)}<b>${r < 0.1 ? 'pas de pluie' : f(r,1) + ' mm/h'}</b>${r >= 0.1 ? ' · ' + (r < 1 ? 'faible' : r < 4 ? 'modérée' : 'forte') : ''}</div>`);
+      cle += `p${meteo[i].latitude},${meteo[i].longitude}`;
+    }
+    if (actifs.has('temp') && w && w.temperature_2m && w.temperature_2m[idx] != null) {
+      const tc = w.temperature_2m[idx], col = tc < 5 ? '#93c5fd' : tc < 12 ? '#7dd3fc' : tc < 20 ? '#86efac' : tc < 26 ? '#fde047' : '#fca5a5';
+      chips.push(`<span>${ICO.temp(col)}<b>${f(tc)}°</b></span>`);
+      det.push(`<div>${ICO.temp(col)}<b>${f(tc,1)} °C</b> air (2 m)</div>`);
+      cle += `t${meteo[i].latitude},${meteo[i].longitude}`;
+    }
     if (!chips.length || vus.has(cle)) return;
     vus.add(cle);
     calque.addLayer(L.marker(p, {icon:L.divIcon({className:'', html:`<div class="puce">${chips.join('')}</div>`, iconSize:null, iconAnchor:[0,0]})})
@@ -471,6 +487,8 @@ function dessiner(){
   if (actifs.has('vent')) lignes.push(`<div><span class="tag">${ICO.vent(0, blanc)}Vent</span>les traînées suivent le vent (couleur = force) · pastilles : moyen et rafales en kn · seuils ${SEUILS.vent[0]} / ${SEUILS.vent[1]}</div>`);
   if (actifs.has('cour')) lignes.push(`<div><span class="tag">${ICO.cour(0, blanc)}Courant</span>flèches façon atlas : épaisseur et longueur = vitesse ; touche une flèche pour sa valeur · Ifremer 250 m les 2 premiers jours en Bretagne Sud, atlas Shom ailleurs et au-delà · seuils ${f(SEUILS.cour[0],1)} / ${SEUILS.cour[1]} nd</div>`);
   if (actifs.has('mer')) lignes.push(`<div><span class="tag">${ICO.mer(blanc)}Mer</span>hauteur ; la petite flèche indique où vont les vagues · seuils ${SEUILS.vague[0]} / ${SEUILS.vague[1]} m</div>`);
+  if (actifs.has('pluie')) lignes.push(`<div><span class="tag">${ICO.pluie(blanc)}Pluie</span>zones bleues sur la carte, plus foncées quand il pleut fort · pastilles en mm/h (affichées dès 0,1 mm/h)</div>`);
+  if (actifs.has('temp')) lignes.push(`<div><span class="tag">${ICO.temp(blanc)}Air</span>température à 2 m en °C</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
@@ -540,7 +558,7 @@ function ouvrirMaree(){
 }
 
 // ---------- Événements ----------
-$('bVent').insertAdjacentHTML('afterbegin', ICO.vent(45, 'currentColor')); $('bCour').insertAdjacentHTML('afterbegin', ICO.cour(45, 'currentColor')); $('bMer').insertAdjacentHTML('afterbegin', ICO.mer('currentColor'));
+$('bVent').insertAdjacentHTML('afterbegin', ICO.vent(45, 'currentColor')); $('bCour').insertAdjacentHTML('afterbegin', ICO.cour(45, 'currentColor')); $('bMer').insertAdjacentHTML('afterbegin', ICO.mer('currentColor')); $('bPluie').insertAdjacentHTML('afterbegin', ICO.pluie('currentColor')); $('bTemp').insertAdjacentHTML('afterbegin', ICO.temp('currentColor'));
 [...$('modes').children].forEach(x => x.classList.toggle('on', actifs.has(x.dataset.m)));
 $('modes').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -570,7 +588,7 @@ $('frise').addEventListener('click', e => { const b = e.target.closest('button')
         const d = new Date(temps[idx]); $('tlabel').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h`;
       }
       majVentDoux();
-      const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); }
+      const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); dessinerPluie(); }
       clearTimeout(tRed); tRed = setTimeout(() => { tFrac = 0; tempsSeul = true; dessiner(); tempsSeul = false; }, 160);   // au repos : tout redessiné à l'heure pile
     });
   }, {passive:true});
@@ -908,7 +926,41 @@ function calqueCanvas(nom, z){
   map.createPane(nom).style.zIndex = z; const pane = map.getPane(nom); pane.style.pointerEvents = 'none';
   const cv = L.DomUtil.create('canvas', '', pane); return cv;
 }
-const cvVent = calqueCanvas('vent', 450), cvCour = calqueCanvas('courants', 440);
+const cvVent = calqueCanvas('vent', 450), cvCour = calqueCanvas('courants', 440), cvPluie = calqueCanvas('pluie', 430);
+// Pluie : nappe bleue lissée (interpolée sur la grille météo), du bleu pâle au violet selon l'intensité
+const COUL_P = r => r < 0.1 ? '#94a3b8' : r < 1 ? '#7dd3fc' : r < 4 ? '#3b82f6' : '#a855f7';
+function champScal(lat, lon, k, v){
+  const c = champ; if (!c) return null;
+  const k0 = Math.floor(k), fk = k - k0;
+  const x = (lon - c.w) / (c.e - c.w) * (c.NX - 1), y = (lat - c.s) / (c.n - c.s) * (c.NY - 1);
+  if (x < 0 || y < 0 || x > c.NX - 1 || y > c.NY - 1) return null;
+  const x0 = Math.min(c.NX - 2, Math.floor(x)), y0 = Math.min(c.NY - 2, Math.floor(y)), fx = x - x0, fy = y - y0;
+  let s = 0;
+  for (const [dx, dy, w] of [[0,0,(1-fx)*(1-fy)],[1,0,fx*(1-fy)],[0,1,(1-fx)*fy],[1,1,fx*fy]]) {
+    const a = c.pts[(y0 + dy) * c.NX + x0 + dx][v]; if (!a) return null;
+    const v0 = a[k0], v1 = a[Math.min(a.length - 1, k0 + 1)]; if (v0 == null) return null;
+    s += (v0 + ((v1 ?? v0) - v0) * fk) * w;
+  }
+  return s;
+}
+const petit = document.createElement('canvas');
+function dessinerPluie(){
+  const ctx = caler(cvPluie);
+  if (!actifs.has('pluie') || !champ || !temps.length) return;
+  const k0 = champ.temps.indexOf(temps[idx]); if (k0 < 0) return;
+  const k = k0 + tFrac, T = map.getSize(), P = 14, nx = Math.ceil(T.x / P) + 1, ny = Math.ceil(T.y / P) + 1;
+  petit.width = nx; petit.height = ny; const pc = petit.getContext('2d'), img = pc.createImageData(nx, ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const ll = map.containerPointToLatLng([i * P, j * P]), r = champScal(ll.lat, ll.lng, k, 'precipitation'), o = (j * nx + i) * 4;
+    if (r == null || r < 0.05) continue;
+    const c = r < 1 ? [125, 211, 252] : r < 4 ? [59, 130, 246] : [168, 85, 247];
+    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = Math.round(255 * Math.min(.55, .18 + .12 * r));
+  }
+  pc.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(petit, 0, 0, nx, ny, 0, 0, nx * P, ny * P);
+}
+map.on('zoomstart', () => cvPluie.getContext('2d').clearRect(0, 0, 1e4, 1e4));
 function caler(cv){
   const t = map.getSize(), r = window.devicePixelRatio || 1;
   cv.width = t.x * r; cv.height = t.y * r; cv.style.width = t.x + 'px'; cv.style.height = t.y + 'px';
@@ -1080,7 +1132,7 @@ var tempsSeul = false;   // vrai quand seule l'heure change : le vent animé con
 // Si la carte n'a pas bougé (seule l'heure change), le vent change en douceur ; sinon on repart de zéro
 var champs = () => { const c = map.getCenter(), cle = `${c.lat.toFixed(5)},${c.lng.toFixed(5)},${map.getZoom()},${map.getSize().x}x${map.getSize().y}`;
   if (cle === cleVue && grilleV && actifs.has('vent')) majVentDoux(); else { cleVue = cle; preparerVent(); }
-  dessinerCourants(); };
+  dessinerCourants(); dessinerPluie(); };
 map.on('resize', champs);
 
 let tempo; map.on('moveend resize', () => { dessiner(); clearTimeout(tempo); tempo = setTimeout(charger, 700); });
