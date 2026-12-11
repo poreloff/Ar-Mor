@@ -570,6 +570,14 @@ $('modes').addEventListener('click', e => {
   if (m === 'cour' && actifs.has('cour')) Promise.all([chargerMarc(), chargerAtlas()]).then(dessiner);
 });
 $('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; majFrise(true); dessiner(); });
+// Sur ordinateur : molette et glisser à la souris sur la règle
+{ const fr = $('frise'); let x0 = null, s0 = 0, bouge = false;
+  fr.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); fr.scrollLeft += e.deltaY; } }, {passive:false});
+  fr.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; x0 = e.clientX; s0 = fr.scrollLeft; bouge = false; fr.style.scrollSnapType = 'none'; });
+  window.addEventListener('pointermove', e => { if (x0 === null) return; if (Math.abs(e.clientX - x0) > 3) bouge = true; fr.scrollLeft = s0 - (e.clientX - x0); });
+  window.addEventListener('pointerup', () => { if (x0 === null) return; x0 = null; fr.style.scrollSnapType = ''; majFrise(true); });
+  fr.addEventListener('click', e => { if (bouge) { e.stopPropagation(); bouge = false; } }, true);
+}
 // Glisser la règle d'un doigt : l'heure sous le curseur central devient l'heure affichée.
 // Entre deux graduations, le vent et le courant sont interpolés : le passage d'une heure à l'autre est continu.
 { let rafS = null, tRed = null, tCour = 0;
