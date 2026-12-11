@@ -109,9 +109,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .gps{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 54px);z-index:1100;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;color:#cbd5e1;display:grid;place-items:center;cursor:pointer}
 .gps svg{width:22px;height:22px}.gps.on{color:var(--acc)}.gps.suit{background:var(--acc);color:#0b1626}
 .moi{width:20px;height:20px;transform:translate(-50%,-50%)}.moi svg{width:20px;height:20px;overflow:visible;filter:drop-shadow(0 1px 2px #0008)}
-.shombtn{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 108px);z-index:1100;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;color:#cbd5e1;display:grid;place-items:center;cursor:pointer;text-decoration:none}
-.shombtn svg{width:24px;height:24px}
-.echelle{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 162px);z-index:1000;pointer-events:none;
+.echelle{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 108px);z-index:1000;pointer-events:none;
   background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:10px;padding:4px 8px 5px;color:#e2e8f0;font:700 11px Inter,system-ui;text-align:center}
 .echelle i{display:block;height:6px;margin-top:3px;border:2px solid #e2e8f0;border-top:0;border-radius:0 0 2px 2px}
 .calques{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:1100}
@@ -146,7 +144,6 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="map"></div>
 
 <button class="gps" id="btnGps" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
-<a class="shombtn" id="btnShom" href="https://data.shom.fr" target="_blank" rel="noopener" aria-label="Carte marine officielle du Shom à cet endroit" title="Carte marine officielle (data.shom.fr)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/><path d="M5.5 12.5c1 .8 2 .8 3 0M15.5 10.5c1 .8 2 .8 3 0" stroke-linecap="round"/></svg></a>
 <div class="echelle" id="echelle"></div>
 <div class="top">
   <div class="grp" id="modes">
@@ -947,13 +944,7 @@ function majEchelle(){
   $('echelle').innerHTML = `${String(v).replace('.', ',')} M<i style="width:${Math.round(v * 1852 / mPx)}px"></i>`;
 }
 map.on('zoomend moveend resize', majEchelle); majEchelle();
-// Bouton « carte officielle » : ouvre data.shom.fr (gratuit) sur la carte marine du Shom, au même endroit et au même zoom
-function lienShom(){
-  const c = L.CRS.EPSG3857.project(map.getCenter());
-  const ctx = {c:[c.x, c.y], z:map.getZoom(), r:0, l:[{type:'INTERNAL_LAYER', identifier:'RASTER_MARINE_3857_WMTS', opacity:1, visibility:true}]};
-  $('btnShom').href = 'https://data.shom.fr/donnees#001=' + btoa(JSON.stringify(ctx));
-}
-map.on('moveend zoomend', lienShom); lienShom();
+
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
 map.on('zoomend', dessinerMoi);
 
