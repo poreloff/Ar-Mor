@@ -493,6 +493,7 @@ function dessiner(){
 
   if (typeof textes === 'function') textes();   // noms et sondes autour des pastilles
   if (typeof champs === 'function') champs();
+  if (typeof majFond === 'function') majFond();
   // Hauteur d'eau Shom au port le plus proche
   const e = eauPres(t);
   dessinerMaree(t);
@@ -622,7 +623,7 @@ $('frise').addEventListener('click', e => { const b = e.target.closest('button')
         const d = new Date(temps[idx]); $('tlabel').innerHTML = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h ${etiquetteModele(idx)}`;
       }
       majVentDoux();
-      const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); dessinerPluie(); }
+      const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); dessinerPluie(); majFond(); }
       clearTimeout(tRed); tRed = setTimeout(() => { tFrac = 0; tempsSeul = true; dessiner(); tempsSeul = false; }, 160);   // au repos : tout redessiné à l'heure pile
     });
   }, {passive:true});
@@ -946,7 +947,25 @@ map.on('zoomend moveend resize', majEchelle); majEchelle();
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
 map.on('zoomend', dessinerMoi);
 
-let nClic = 0, bulleOuverte = false;
+let nClic = 0, bulleOuverte = false, popFond = null;
+// Contenu de la bulle « profondeur » à l'heure choisie (suit la règle horaire, demi-heures comprises)
+function contenuFond(ll){
+  const z = fond(ll.lat, ll.lng), sp = spotEau();
+  if (z === null) return 'Pas de donnée de fond ici.';
+  if (z > pmveA(ll.lat, ll.lng)) return 'À terre.';
+  const tms = new Date(temps[idx]).getTime() + tFrac * 3600e3, dt = new Date(tms), hh = `${dt.getHours()}h${dt.getMinutes() ? String(dt.getMinutes()).padStart(2, '0') : ''}`;
+  const e = eauPres(temps[idx]), brute = sp ? prevue(sp, tms) : null, haut = brute != null && e ? brute + e.biais : e ? e.h : null;
+  const p = -z, ligne = (l, v, cls='') => `<tr class="${cls}"><td>${l}</td><td>${v}</td></tr>`;
+  let html = `<b class="titre">${z > 0 ? 'Estran : découvre à marée basse' : 'Profondeur à cet endroit'}</b><table class="calc">`;
+  html += ligne(z > 0 ? 'Hauteur du fond au-dessus du zéro des cartes' : 'Sonde (sous le zéro des cartes)', `${z > 0 ? '−' : ''}${f(Math.abs(z),1)} m`);
+  if (haut != null) {
+    const dispo = haut + p;
+    html += ligne(`+ Hauteur de marée à ${hh}`, `+ ${f(haut,1)} m`);
+    html += ligne(`= Eau à cet endroit à ${hh}`, dispo > 0 ? `≈ ${f(dispo,1)} m` : 'à sec', 'total');
+  }
+  return html + `</table><small>Suit l'heure choisie dans le bandeau.</small>`;
+}
+function majFond(){ if (popFond && map.hasLayer(popFond)) popFond.setContent(`<div class="fondpop">${contenuFond(popFond.getLatLng())}</div>`); }
 // Si une bulle est ouverte, toucher la carte la ferme simplement (sans afficher une nouvelle profondeur)
 map.on('preclick', () => { bulleOuverte = !!(map._popup && map.hasLayer(map._popup)); });
 map.on('click', async e => {
@@ -956,25 +975,10 @@ map.on('click', async e => {
   if (fl) { L.popup({className:'pop', closeButton:false, offset:[0,-6]}).setLatLng(map.containerPointToLatLng([fl.x, fl.y]))
       .setContent(`<div class="det"><div>${ICO.cour(fl.dir, couleur(fl.sp, SEUILS.cour))}<b>${f(fl.sp,1)} nd</b> vers ${card(fl.dir)} (${Math.round(fl.dir)}°)</div><small>${fl.src} · ${new Date(temps[idx]).getHours()}h</small></div>`).openOn(map); return; }
   await chargerSondes();
-  const z = fond(e.latlng.lat, e.latlng.lng), eau = eauPres(temps[idx]);
-  let html;
-  if (z === null) html = 'Pas de donnée de fond ici (hors zone Morbihan).';
-  else if (z > pmveA(e.latlng.lat, e.latlng.lng)) html = 'À terre.';
-  else {
-    const p = -z, h = new Date(temps[idx]).getHours();
-    const ligne = (l, v, cls='') => `<tr class="${cls}"><td>${l}</td><td>${v}</td></tr>`;
-    html = `<b class="titre">${z > 0 ? 'Estran : découvre à marée basse' : 'Profondeur à cet endroit'}</b><table class="calc">`;
-    html += ligne(z > 0 ? 'Hauteur du fond au-dessus du zéro des cartes' : 'Sonde (sous le zéro des cartes)', `${z > 0 ? '−' : ''}${f(Math.abs(z),1)} m`);
-    if (eau) {
-      const dispo = eau.h + p;
-      html += ligne(`+ Hauteur de marée à ${h}h`, `+ ${f(eau.h,1)} m`);
-      html += ligne(`= Eau à cet endroit à ${h}h`, dispo > 0 ? `≈ ${f(dispo,1)} m` : 'à sec', 'total');
-    }
-    html += `</table>`;
-  }
+  const html = contenuFond(e.latlng);
   const n = ++nClic; repere.setLatLng(e.latlng).addTo(map);
-  L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-22]}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
-    .on('remove', () => { if (n === nClic) repere.remove(); }).openOn(map);
+  popFond = L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-22], autoPan:false}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
+    .on('remove', () => { if (n === nClic) { repere.remove(); popFond = null; } }).openOn(map);
 });
 
 // ---------- Vent animé (façon Windy) et courants façon atlas Shom ----------
