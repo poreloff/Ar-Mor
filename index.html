@@ -327,7 +327,7 @@ async function getJSON(u){ const r = await fetch(u); if(!r.ok) throw new Error(r
 let zone = null, champ = null;
 try { zone = JSON.parse(localStorage.getItem('zone')); } catch(e){}
 function zoneValable(){
-  if (!zone || Date.now() - zone.t > 3600e3 || zone.v !== 8) return false;
+  if (!zone || Date.now() - zone.t > 3600e3 || zone.v !== 9) return false;
   const vb = map.getBounds(), zb = L.latLngBounds([zone.s, zone.w], [zone.n, zone.e]);
   return zb.contains(vb) && (zone.n - zone.s) < 5 * (vb.getNorth() - vb.getSouth());
 }
@@ -341,7 +341,12 @@ async function chargerZone(){
   // Météo-France (AROME puis ARPEGE) tant qu'il couvre, puis le modèle européen ECMWF pour aller jusqu'à 7 jours
   let vent; try { vent = fusionner(await getJSON(wBase + '&models=meteofrance_seamless,ecmwf_ifs025')); } catch(e){ vent = await getJSON(wBase); }
   let merZ = []; try { merZ = await getJSON(mUrl); } catch(e){}
-  zone = {v:8, s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast(), NX:8, NY:10, vent, mer:merZ, t:Date.now()};
+  // Jusqu'où va chaque modèle Météo-France (un seul point suffit) : pour afficher le modèle utilisé à chaque heure
+  let fins = {};
+  try { const c = map.getCenter(), j = (await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&hourly=wind_speed_10m&timezone=Europe%2FParis&forecast_days=7&models=meteofrance_arome_france_hd,meteofrance_arome_france,meteofrance_arpege_europe`))[0].hourly;
+    for (const m of ['meteofrance_arome_france_hd', 'meteofrance_arome_france', 'meteofrance_arpege_europe']) { const a = j['wind_speed_10m_' + m] || []; let k = a.length - 1; while (k >= 0 && a[k] == null) k--; fins[m] = k >= 0 ? j.time[k] : null; }
+  } catch(e){}
+  zone = {v:9, fins, s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast(), NX:8, NY:10, vent, mer:merZ, t:Date.now()};
   try { localStorage.setItem('zone', JSON.stringify(zone)); } catch(e){}
 }
 const VARS = ['wind_speed_10m','wind_direction_10m','wind_gusts_10m','pressure_msl','precipitation','temperature_2m'];
@@ -409,12 +414,21 @@ $('jours').addEventListener('click', e => {
 });
 
 // ---------- Affichage ----------
+// Modèle météo utilisé à cette heure (vent, pluie, température)
+function etiquetteModele(i){
+  const t = temps[i], src = meteo[0] && meteo[0].hourly.src && meteo[0].hourly.src[i], F = (zone && zone.fins) || {};
+  const tag = (txt, col) => `<small style="font-weight:600;color:${col}">· ${txt}</small>`;
+  if (src === 'EC') return tag('tendance (ECMWF, 25 km)', '#fbbf24');
+  if (F.meteofrance_arome_france_hd && t <= F.meteofrance_arome_france_hd) return tag('AROME 1,3 km', '#7dd3fc');
+  if (F.meteofrance_arome_france && t <= F.meteofrance_arome_france) return tag('AROME 2,5 km', '#7dd3fc');
+  if (F.meteofrance_arpege_europe && t <= F.meteofrance_arpege_europe) return tag('ARPEGE 10 km', '#a5b4fc');
+  return src === 'MF' ? tag('Météo-France', '#7dd3fc') : '';
+}
 function dessiner(){
   calque.clearLayers();
   if (!temps.length) return;
   const t = temps[idx], d = new Date(t);
-  const ec = meteo[0] && meteo[0].hourly.src && meteo[0].hourly.src[idx] === 'EC';
-  $('tlabel').innerHTML = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h${ec ? ' <small style="font-weight:600;color:#fbbf24">· tendance (ECMWF)</small>' : ''}`;
+  $('tlabel').innerHTML = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h ${etiquetteModele(idx)}`;
 
   // Une pastille compacte par point ; les détails s'ouvrent au toucher.
   // Les points qui tombent dans la même maille de modèle (mêmes valeurs) ne sont affichés qu'une fois.
@@ -593,7 +607,7 @@ $('frise').addEventListener('click', e => { const b = e.target.closest('button')
       idx = n0; tFrac = f < 0.02 ? 0 : f > 0.98 ? 0 : f; if (f > 0.98 && b1) { idx = +b1.dataset.i; }
       if (change || f > 0.98) {
         majFrise(false);
-        const d = new Date(temps[idx]); $('tlabel').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h`;
+        const d = new Date(temps[idx]); $('tlabel').innerHTML = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h ${etiquetteModele(idx)}`;
       }
       majVentDoux();
       const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); dessinerPluie(); }
